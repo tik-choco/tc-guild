@@ -3,6 +3,7 @@ import {
   formatMistaiError, MESSAGES_EN, MESSAGES_JA,
 } from '@tik-choco/mistai'
 import type { ChatMessage } from '@tik-choco/mistai'
+import { createMemoryLlmConfigStore } from '@tik-choco/mistai/llm-config'
 import { createSharedMistaiNode } from '@tik-choco/mistseed/mistai'
 import { currentNodeId } from '@tik-choco/mistseed/node'
 import type { Lang } from './offers'
@@ -13,7 +14,8 @@ function createNode(id: string) {
 }
 
 export function configureAiSettings() {
-  createRoomConsumers(createNode, { nodeId: currentNodeId() })
+  // Room memberships kept by the app shell must not persist unsolicited announcements.
+  createRoomConsumers(createNode, { nodeId: currentNodeId(), store: createMemoryLlmConfigStore() })
 }
 
 export function createTrialChat(roomId: string) {

@@ -40,9 +40,13 @@ export function startNetwork(options: Options) {
   const keyPair = () => keys ??= newChannelKey().catch(error => { keys = undefined; throw error })
 
   function send(to: string | null, value: unknown) {
-    if (!node?.isRoomJoined(publicRoom)) return
-    try { node.sendMessage(to, encodeFrame(value), DELIVERY_RELIABLE, publicRoom) }
+    if (!node?.isRoomJoined(publicRoom)) return false
+    try {
+      node.sendMessage(to, encodeFrame(value), DELIVERY_RELIABLE, publicRoom)
+      return true
+    }
     catch (error) { console.warn('TC Guild P2P send', error instanceof Error ? error.name : 'Error') }
+    return false
   }
 
   function announce(to: string | null) {
@@ -148,11 +152,13 @@ export function startNetwork(options: Options) {
   return {
     publish: (record: RecordEnvelopeV2) => send(null, record),
     async sendPrivate(to: string, message: object) {
+      let sent = false
       for (const [id, peer] of peers) {
         if (peer.channel?.did !== to) continue
         const packet = await makePacket(peer.channel.key, { sender: self, recipient: id }, options.signer, to, message)
-        if (peers.get(id) === peer) send(id, packet)
+        if (peers.get(id) === peer && send(id, packet)) sent = true
       }
+      return sent
     },
     dispose() {
       disposed = true

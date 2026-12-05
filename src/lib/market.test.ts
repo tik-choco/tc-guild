@@ -132,16 +132,19 @@ it('retries an offline request, then delivers the room only to the contracting c
   first.close()
   await consumer.market.request(consumer.view().offers[0])
   expect(consumer.view().rentals[0].rental.status).toBe('pending')
+  expect(consumer.view().rentals[0].sent).not.toBe(true)
   expect(observer.view().rentals).toHaveLength(0)
 
   const provider = await start(sell, providerStorage)
   await vi.waitFor(() => expect(provider.view().rentals[0]?.rental.status).toBe('pending'))
+  await vi.waitFor(() => expect(consumer.view().rentals[0]?.sent).toBe(true))
   const [{ rental }] = provider.view().rentals
   // Let the signed response through and drop the smaller room delivery until the provider restarts.
   link.blocked = frame => frame.from === provider.id && frame.to === consumer.id && frame.bytes.length < PEER_ENVELOPE_MAX_BYTES
     && (decodeFrame(frame.bytes) as { kind?: string })?.kind === 'packet'
   await provider.market.decide(rental.context.id, 'accept')
   await vi.waitFor(() => expect(consumer.view().rentals[0]?.rental.status).toBe('formed'))
+  await vi.waitFor(() => expect(provider.view().rentals[0]?.sent).toBe(true))
   expect(provider.view().rentals[0]).toMatchObject({ rental: { status: 'formed' }, roomId: room })
   expect(consumer.view().rentals[0]?.roomId).toBeUndefined()
   provider.close()
@@ -163,6 +166,6 @@ it('retries an offline request, then delivers the room only to the contracting c
   await vi.waitFor(() => expect(consumer.view().offers).toHaveLength(0))
   consumer.close()
   const restored = await start(rent, consumerStorage)
-  expect(restored.view().rentals[0]).toMatchObject({ rental: { status: 'formed' }, roomId: room })
+  expect(restored.view().rentals[0]).toMatchObject({ rental: { status: 'formed' }, roomId: room, sent: true })
   expect(errors).not.toHaveBeenCalled()
 })

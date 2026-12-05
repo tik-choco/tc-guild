@@ -12,7 +12,7 @@ import type { ProfileDirectory } from './profiles'
 import { agreementHash, object, roomIdValid } from './wire'
 
 type LocalOffer = { record: OfferRecord; roomId?: string }
-export type LocalRental = { rental: Rental; roomId?: string }
+export type LocalRental = { rental: Rental; roomId?: string; sent?: boolean }
 type View = { offers: ListedOffer[]; rentals: LocalRental[]; network: NetworkStatus }
 
 export async function openMarket(signer: DidSigner, changed: (view: View) => void, failed: () => void,
@@ -23,6 +23,7 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
   const storage = localStorage
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
   const prefix = storagePrefix + signer.did + ':'
+  const sentKey = (id: string) => prefix + 'sent:' + id
 
   for (const key of keys) {
     if (!key?.startsWith(prefix)) continue
@@ -42,6 +43,7 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
       const rental = await readRental(value.bundle, context)
       if (rental) rentals.set(context.id, {
         rental, roomId: rental.status === 'formed' && roomIdValid(value.roomId) ? value.roomId : undefined,
+        sent: storage.getItem(sentKey(context.id)) === '1',
       })
     }
   }
@@ -74,7 +76,7 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
 
   function storeRental(rental: Rental, roomId?: string) {
     storage.setItem(prefix + 'rental:' + rental.context.id, JSON.stringify({ context: rental.context, bundle: rental.bundle, roomId }))
-    rentals.set(rental.context.id, { rental, roomId })
+    rentals.set(rental.context.id, { rental, roomId, sent: rentals.get(rental.context.id)?.sent })
     notify()
   }
 
@@ -83,10 +85,19 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
     if (isProvider ? rental.status === 'pending' : rental.status !== 'pending') return
     const { to, message } = makePrivateBody(rental, signer.did)
     if (toDid && to !== toDid) return
-    await network.sendPrivate(to, message)
+    const packetSent = await network.sendPrivate(to, message)
+    let sent = !isProvider && packetSent
     if (isProvider && rental.status === 'formed' && roomId) {
-      await network.sendPrivate(to, { kind: 'room', id: rental.context.id, roomId })
+      sent = await network.sendPrivate(to, { kind: 'room', id: rental.context.id, roomId })
     }
+    const id = rental.context.id
+    const current = rentals.get(id)
+    if (!sent || !current || current.sent) return
+    // The UI tracks handoff to the transport. Delivery and retry behavior use the signed rental as before.
+    try { storage.setItem(sentKey(id), '1') }
+    catch { /* The send indicator is still available in this tab. */ }
+    rentals.set(id, { ...current, sent: true })
+    notify()
   }
 
   function syncPrivate(to?: string) {
