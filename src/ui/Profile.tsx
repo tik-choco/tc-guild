@@ -1,14 +1,14 @@
 import { pairingError } from '@tik-choco/mistseed/identity'
 import type { ProfileBody } from '@tik-choco/mistseed/profile'
 import { sniffImage } from '@tik-choco/mistseed/profile/image'
-import { UserRound } from 'lucide-preact'
+import { BadgeCheck, UserRound } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { errorText } from '../i18n'
 import type { Messages } from '../i18n'
 import type { Lang } from '../lib/offers'
 import { profileImages } from '../lib/profiles'
 import type { ProfileDirectory } from '../lib/profiles'
-import { CopyField, Heading } from './common'
+import { CopyButton, CopyField, Heading } from './common'
 
 export function ProfileAvatar({ profile, name }: { profile?: ProfileBody; name?: string }) {
   const cid = profile?.imageCid
@@ -31,6 +31,59 @@ export function ProfileAvatar({ profile, name }: { profile?: ProfileBody; name?:
   const mark = profile?.emoji || [...(profile?.displayName ?? name ?? '').trim()][0]
   return <span class="profile-avatar avatar-fallback" aria-hidden="true"
     style={profile?.color ? { backgroundColor: profile.color } : undefined}>{mark ? <span>{mark}</span> : <UserRound size={23} />}</span>
+}
+
+export function PartyProfile({ did, label, profiles, fallbackName, t }: {
+  did: string; label: string; profiles: Pick<ProfileDirectory, 'find' | 'rootFor'>; fallbackName?: string; t: Messages
+}) {
+  const profile = profiles.find(did)?.body
+  const name = profile?.displayName || fallbackName
+  return <div class="provider-profile">
+    <ProfileAvatar profile={profile} name={name} />
+    <div>
+      <small>{label}</small>
+      <div class="party-name"><strong>{name || t.noName}</strong>
+        {profiles.rootFor(did) && <span class="verified"><BadgeCheck size={15} aria-hidden="true" />{t.verified}</span>}
+      </div>
+      <div class="party-id"><code>{did.slice(0, 15)}…{did.slice(-6)}</code>
+        <CopyButton value={did} label="DID" t={t} compact />
+      </div>
+    </div>
+  </div>
+}
+
+function ProfileFields({ current, t }: { current?: ProfileBody; t: Messages }) {
+  return <>
+    <label>{t.displayName}<input name="name" defaultValue={current?.displayName} maxLength={128} required /></label>
+    <label>{t.profileImage}<input name="image" type="file" accept="image/png,image/jpeg,image/webp" /></label>
+    {current?.imageCid && <label class="checkbox"><input name="clearImage" type="checkbox" />{t.clearProfileImage}</label>}
+  </>
+}
+
+function saveProfileForm(form: HTMLFormElement, profiles: ProfileDirectory) {
+  const data = new FormData(form)
+  const file = data.get('image')
+  return profiles.save(String(data.get('name') ?? ''), file instanceof File && file.size ? file : undefined, data.has('clearImage'))
+}
+
+export function ProfileSetup({ profiles, t }: { profiles: ProfileDirectory; t: Messages }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  return <section class="panel profile-setup" aria-labelledby="profile-setup-title">
+    <h2 id="profile-setup-title">{t.setupProfile}</h2>
+    <p class="muted">{t.setupProfileHelp}</p>
+    <form class="form" data-testid="offer-profile-form" onSubmit={event => {
+      event.preventDefault()
+      if (busy) return
+      setBusy(true)
+      setError('')
+      void saveProfileForm(event.currentTarget, profiles).catch(error => setError(errorText(t, error))).finally(() => setBusy(false))
+    }}>
+      <div class="split"><ProfileFields t={t} /></div>
+      {error && <p class="error" role="alert">{error}</p>}
+      <div><button type="submit" data-testid="offer-profile-save" disabled={busy}>{t.saveProfile}</button></div>
+    </form>
+  </section>
 }
 
 export function Profile({ did, profiles, lang, t }: { did: string; profiles: ProfileDirectory; lang: Lang; t: Messages }) {
@@ -60,17 +113,13 @@ export function Profile({ did, profiles, lang, t }: { did: string; profiles: Pro
       <form class="form" key={current?.digest} onSubmit={event => {
         event.preventDefault()
         const form = event.currentTarget
-        const data = new FormData(form)
-        const file = data.get('image')
         void run(async () => {
-          await profiles.save(String(data.get('name') ?? ''), file instanceof File && file.size ? file : undefined, data.has('clearImage'))
+          await saveProfileForm(form, profiles)
           form.reset()
           setSaved(true)
         })
       }}>
-        <label>{t.displayName}<input name="name" defaultValue={current?.body.displayName} maxLength={128} required /></label>
-        <label>{t.profileImage}<input name="image" type="file" accept="image/png,image/jpeg,image/webp" /></label>
-        {current?.body.imageCid && <label class="checkbox"><input name="clearImage" type="checkbox" />{t.clearProfileImage}</label>}
+        <ProfileFields current={current?.body} t={t} />
         <div class="actions"><button type="submit" class="primary" disabled={busy}>{t.save}</button>{saved && <span role="status">{t.saved}</span>}</div>
       </form>
     </section>

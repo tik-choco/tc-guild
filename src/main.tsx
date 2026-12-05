@@ -5,7 +5,7 @@ import { USER_PROFILE_TOPIC } from '@tik-choco/mistseed/profile'
 import { LLM_CONFIG_KEY } from '@tik-choco/mistai/llm-config'
 import { render } from 'preact'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
 import { loadIdentity } from './crypto/identity'
 import { errorText, messages } from './i18n'
 import { configureAiSettings } from './lib/ai'
@@ -17,18 +17,22 @@ import type { ProfileDirectory } from './lib/profiles'
 import { openMarket } from './lib/market'
 import type { Market } from './lib/market'
 import { Agreements } from './ui/Agreements'
+import type { AgreementNotice } from './ui/agreementState'
 import { AppHeader } from './ui/AppHeader'
-import { ErrorToast, Heading } from './ui/common'
+import { Heading, Toast } from './ui/common'
 import { McpConfirmation, McpSettings } from './ui/McpSettings'
 import { useHashRoute } from './ui/navigation'
-import { Catalog, OfferDetail, OfferForm, SampleOffer } from './ui/Offers'
+import { OfferForm } from './ui/OfferForm'
+import { Catalog, OfferDetail, SampleOffer } from './ui/Offers'
 import { markOnboardingDone, Onboarding, shouldShowOnboarding } from './ui/Onboarding'
 import { Profile } from './ui/Profile'
 import { getSettings, persistSettings, Preferences, settingsKey, useAiNetwork, useDarkTheme } from './ui/Settings'
 import type { Settings } from './ui/Settings'
+import { useAgreementActivity } from './ui/useAgreementActivity'
 import './styles.css'
 
 type View = Parameters<Parameters<typeof openMarket>[1]>[0]
+type Notice = AgreementNotice | 'offerSaved'
 
 function App() {
   const route = useHashRoute()
@@ -40,11 +44,18 @@ function App() {
   const [did, setDid] = useState('')
   const [busy, setBusy] = useState(false)
   const [issue, setIssue] = useState<{ error: unknown }>()
+  const [notices, setNotices] = useState<Notice[]>([])
   const [bootFailure, setBootFailure] = useState<{ error: unknown }>()
   const [onboarding, setOnboarding] = useState(shouldShowOnboarding)
   const t = messages[settings.lang]
   const dark = useDarkTheme(settings.theme)
-  useAiNetwork(route.page === 'settings' && route.tab === 'ai')
+  const ai = useAiNetwork(route.page === 'settings' && route.tab === 'ai')
+  const notify = useCallback((notice: Notice) => {
+    setNotices(current => current.includes(notice) ? current : [...current, notice])
+  }, [])
+  const badges = useAgreementActivity(did, view?.rentals, route.page === 'agreements', notify)
+  const notice = notices[0]
+  const dismissNotice = useCallback(() => setNotices(current => current.slice(1)), [])
   const tools = useMemo(() => market && profiles && guildTools({
     market, did, displayName: id => profiles.find(id)?.body.displayName ?? '',
   }), [market, did, profiles])
@@ -84,6 +95,17 @@ function App() {
     document.documentElement.lang = settings.lang
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   }, [settings.lang, dark])
+
+  useEffect(() => {
+    const count = badges.inbox + badges.agreements
+    document.title = count ? '(' + count + ') TC Guild' : 'TC Guild'
+  }, [badges.inbox, badges.agreements])
+
+  useEffect(() => {
+    if (!notice || issue) return
+    const timer = setTimeout(dismissNotice, 5000)
+    return () => clearTimeout(timer)
+  }, [notice, issue, dismissNotice])
 
   useEffect(() => setIssue(undefined), [route])
   useEffect(() => {
@@ -130,18 +152,20 @@ function App() {
   else if (bootFailure) content = <p class="error" role="alert">{errorText(t, bootFailure.error)}</p>
   else if (!market || !view || !profiles) content = <p role="status">{t.loading}</p>
   else if (route.page === 'browse' || route.page === 'mine') {
-    content = <Catalog key={route.page} offers={route.page === 'mine' ? own : offers} own={route.page === 'mine'} profiles={profiles} t={t} />
+    content = <Catalog key={route.page} offers={route.page === 'mine' ? own : offers} own={route.page === 'mine'}
+      network={view.network} profiles={profiles} t={t} />
   } else if (route.page === 'new' || (route.page === 'edit' && offer?.fromId === did)) {
     const key = route.page === 'edit' ? route.key : undefined
     content = <OfferForm key={key ?? 'new'} offer={offer?.body} room={key ? market.getRoom(key) : ''} language={settings.lang}
-      busy={busy} t={t} save={(input, room) => run(async () => {
-        location.hash = '/offer/' + await market.save(input, profiles.find(did)?.body.displayName ?? '', room, key)
-      })} />
+      did={did} profiles={profiles} ai={ai} t={t} save={async (input, room, displayName) => {
+        location.hash = '/offer/' + await market.save(input, displayName, room, key)
+        notify('offerSaved')
+      }} />
   } else if (route.page === 'offer' && offer) {
-    const pending = rentals.some(({ rental }) => rental.context.consumer === did && rental.status === 'pending'
-      && rental.offer.recordId === route.key)
-    content = <OfferDetail record={offer} owner={offer.fromId === did} pending={pending} busy={busy} profiles={profiles} t={t}
-      request={() => run(async () => { await market.request(offer); location.hash = '/agreements' })}
+    const related = rentals.filter(({ rental }) => rental.context.consumer === did && rental.offer.recordId === route.key)
+    const agreement = (related.find(({ rental }) => rental.status === 'pending') ?? related[0])?.rental.status
+    content = <OfferDetail record={offer} owner={offer.fromId === did} agreement={agreement} busy={busy} profiles={profiles} t={t}
+      request={record => run(async () => { await market.request(record); location.hash = '/agreements' })}
       remove={() => run(async () => { await market.remove(route.key); location.hash = '/mine' })} />
   } else if (route.page === 'inbox' || route.page === 'agreements') {
     const incoming = route.page === 'inbox'
@@ -152,7 +176,7 @@ function App() {
   else content = <Heading title={t.missing}><a href="#/">{t.back}</a></Heading>
 
   return <>
-    <AppHeader active={active} dark={dark} t={t} toggleTheme={() => update({ ...settings, theme: dark ? 'light' : 'dark' })} />
+    <AppHeader active={active} badges={badges} dark={dark} t={t} toggleTheme={() => update({ ...settings, theme: dark ? 'light' : 'dark' })} />
     <main class="wrap">
       <div class="pane-enter" key={'key' in route ? route.page + route.key : route.page}>{content}</div>
     </main>
@@ -160,7 +184,8 @@ function App() {
       <p role="status"><span class={'connection-dot ' + network.state} aria-hidden="true" />
         {t[network.state]}{network.state === 'joined' && ' · ' + network.peers + ' ' + t.peers}</p>
     </footer>}
-    {issue && <ErrorToast text={errorText(t, issue.error)} closeLabel={t.close} close={() => setIssue(undefined)} />}
+    {issue ? <Toast error text={errorText(t, issue.error)} closeLabel={t.close} close={() => setIssue(undefined)} />
+      : notice && <Toast key={notice} text={t[notice]} closeLabel={t.close} close={dismissNotice} />}
     <Onboarding open={onboarding} t={t} close={() => { markOnboardingDone(); setOnboarding(false) }} />
     <McpConfirmation approval={approval} lang={settings.lang} rental={approvalRental} />
   </>

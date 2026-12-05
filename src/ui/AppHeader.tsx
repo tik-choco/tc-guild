@@ -6,7 +6,9 @@ import type { Page } from './navigation'
 
 const icons = { browse: Search, mine: Store, inbox: Inbox, agreements: ClipboardCheck, profile: UserRound, settings: Settings2 }
 
-export function AppHeader({ active, dark, t, toggleTheme }: { active?: Page; dark: boolean; t: Messages; toggleTheme(): void }) {
+export function AppHeader({ active, badges, dark, t, toggleTheme }: {
+  active?: Page; badges: { inbox: number; agreements: number }; dark: boolean; t: Messages; toggleTheme(): void
+}) {
   const tabs = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const nav = tabs.current
@@ -33,9 +35,12 @@ export function AppHeader({ active, dark, t, toggleTheme }: { active?: Page; dar
     <nav ref={tabs} class="app-tabs" aria-label="TC Guild">
       {pages.map(page => {
         const Icon = icons[page]
+        const count = page === 'inbox' || page === 'agreements' ? badges[page] : 0
+        const label = count ? t[page] + ' · ' + (page === 'inbox' ? t.pendingCount : t.unreadCount).replace('{count}', String(count)) : t[page]
         return <a href={page === 'browse' ? '#/' : '#/' + page} key={page} class="app-tab"
-          aria-label={t[page]} title={t[page]} aria-current={active === page ? 'page' : undefined}>
-          <Icon size={17} aria-hidden="true" /><span>{t[page]}</span>
+          aria-label={label} title={label} aria-current={active === page ? 'page' : undefined}>
+          <Icon size={17} aria-hidden="true" /><span class="tab-label">{t[page]}</span>
+          {count > 0 && <span class="nav-count" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
         </a>
       })}
     </nav>

@@ -1,11 +1,14 @@
-import { LlmSettings, useLlmConfig, useRoomProviders } from '@tik-choco/mistai/preact'
+import { emptyLlmConfig, isModelRef, loadLlmConfig, migrateSharedLlmConfig, subscribeLlmConfig } from '@tik-choco/mistai/llm-config'
+import type { ModelRefV1, SharedLlmConfigV1 } from '@tik-choco/mistai/llm-config'
+import { LlmSettings, useRoomProviders } from '@tik-choco/mistai/preact'
 import type { LlmSettingsLocalAdapter } from '@tik-choco/mistai/preact'
 import '@tik-choco/mistai/ui.css'
 import { AudioLines, Settings2, Sparkles, Terminal } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { storagePrefix } from '../crypto/identity'
 import type { Messages } from '../i18n'
+import { provideOfferModels } from '../lib/offerModels'
 import type { Lang } from '../lib/offers'
 import { object } from '../lib/wire'
 import { Heading } from './common'
@@ -79,10 +82,27 @@ function General({ current, t, update, showGuide }: { current: Settings; t: Mess
 }
 
 export function useAiNetwork(settingsOpen: boolean) {
-  const { config } = useLlmConfig()
+  const [stored, setStored] = useState(loadLlmConfig)
+  const config = useMemo(() => {
+    const snapshot = stored ? structuredClone(stored) : emptyLlmConfig()
+    migrateSharedLlmConfig(snapshot)
+    return snapshot
+  }, [stored])
   const [preferences, setPreferences] = useState(localSettings.get)
   useEffect(() => localSettings.subscribe?.(() => setPreferences(localSettings.get())), [])
+  useEffect(() => {
+    const update = (next: SharedLlmConfigV1 | null) => setStored(current =>
+      JSON.stringify(current) === JSON.stringify(next) ? current : next)
+    const stop = subscribeLlmConfig(update)
+    update(loadLlmConfig())
+    return stop
+  }, [])
   useRoomProviders({ config, roomProvide: preferences.roomProvide, settingsOpen })
+  return { config, roomProvide: preferences.roomProvide }
+}
+
+export function provideModels(refs: ModelRefV1[], label: string) {
+  return provideOfferModels(refs, label, localSettings)
 }
 
 function AiSettings({ lang, t }: { lang: Lang; t: Messages }) {
@@ -91,11 +111,32 @@ function AiSettings({ lang, t }: { lang: Lang; t: Messages }) {
     headerSection={<div class="ai-intro"><p>{t.aiSettingsIntro}</p><p>{t.aiHelp}</p></div>} />
 }
 
-let local: ReturnType<LlmSettingsLocalAdapter['get']> = { tasks: {}, roomProvide: {}, recentModels: [] }
+const roomProvideKey = storagePrefix + 'room-provide'
+type RoomProvide = ReturnType<LlmSettingsLocalAdapter['get']>['roomProvide']
+
+function loadRoomProvide(): RoomProvide {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(roomProvideKey) ?? 'null')
+    if (object(value)) return Object.fromEntries(Object.entries(value).flatMap(([id, room]) =>
+      object(room) && Array.isArray(room.shared) ? [[id, {
+        enabled: room.enabled === true, shared: room.shared.filter(isModelRef), supportsTools: room.supportsTools === true,
+      }]] : []))
+  } catch { /* Use in-memory settings if session storage is unavailable. */ }
+  return {}
+}
+
+let local: ReturnType<LlmSettingsLocalAdapter['get']> = { tasks: {}, roomProvide: loadRoomProvide(), recentModels: [] }
 const listeners = new Set<() => void>()
 const localSettings: LlmSettingsLocalAdapter = {
   get: () => local,
-  set: value => { local = value; listeners.forEach(listener => listener()) },
+  set(value) {
+    if (value.roomProvide !== local.roomProvide) {
+      try { sessionStorage.setItem(roomProvideKey, JSON.stringify(value.roomProvide)) }
+      catch { /* Providing still works in this tab while the app is open. */ }
+    }
+    local = value
+    listeners.forEach(listener => listener())
+  },
   subscribe(listener) {
     listeners.add(listener)
     return () => { listeners.delete(listener) }

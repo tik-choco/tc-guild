@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { ClipboardCheck, Inbox, MessageCircle } from 'lucide-preact'
+import { Check, Circle, ClipboardCheck, Inbox, MessageCircle, X } from 'lucide-preact'
 import { createMemoryLlmConfigStore, networkProviderBaseUrl } from '@tik-choco/mistai/llm-config'
 import { LlmEnvironmentProvider, ModelPicker } from '@tik-choco/mistai/preact'
 import type { ModelRefV1 } from '@tik-choco/mistai/llm-config'
@@ -7,51 +7,76 @@ import type { Messages } from '../i18n'
 import type { LocalRental } from '../lib/market'
 import type { Lang, ListedOffer } from '../lib/offers'
 import type { ProfileDirectory } from '../lib/profiles'
+import { agreementSteps } from './agreementState'
+import { AgreementConfirmation, OfferTerms } from './AgreementConfirmation'
 import { Chat } from './Chat'
-import { CopyField, EmptyState, Heading } from './common'
-import { OfferTerms } from './Offers'
+import { CopyButton, EmptyState, Heading } from './common'
+import { PartyProfile } from './Profile'
 
-function TrialControls({ entry, t, lang }: { entry: LocalRental; t: Messages; lang: Lang }) {
+function TrialControls({ entry, t, lang, roomId }: { entry: LocalRental; t: Messages; lang: Lang; roomId: string }) {
   const [store] = useState(() => createMemoryLlmConfigStore())
   const [selected, setSelected] = useState<ModelRefV1 | undefined>(() => {
     const model = entry.rental.offer.body.models[0]?.name
     return model ? { providerId: 'agreement', model } : undefined
   })
   const [modelId, setModelId] = useState<string>()
-  const { roomId, rental } = entry
-  if (!roomId) return <p class="muted">{t.roomWaiting}</p>
   const provider = {
     id: 'agreement', label: 'AI Network', baseUrl: networkProviderBaseUrl(roomId), apiKey: '',
-    models: rental.offer.body.models.map(model => model.name),
+    models: entry.rental.offer.body.models.map(model => model.name),
   }
   return <>
-    <div class="room-bar">
-      <CopyField label={t.roomId} value={roomId} t={t} />
+    <section class="room-bar" aria-label={t.connection}>
+      <h3>{t.connection}</h3>
+      <div class="room-info">
+        <span>{t.roomId}</span>
+        <code>{roomId}</code>
+        <CopyButton value={roomId} label={t.roomId} t={t} />
+      </div>
       <form class="room-model" onSubmit={event => {
         event.preventDefault()
         setModelId(selected?.model ?? '')
       }}>
-        <div class="trial-picker">
+        <div class="trial-picker mistai-surface">
           <span>{t.modelName}</span>
           <LlmEnvironmentProvider store={store}>
             <ModelPicker providers={[provider]} recent={[]} value={selected} onChange={setSelected}
               label={t.modelName} clearLabel={t.noModels} />
           </LlmEnvironmentProvider>
         </div>
-        <button type="submit" class="primary"><MessageCircle size={16} aria-hidden="true" />{t.tryChat}</button>
+        <button type="submit" class="primary" data-testid="try-chat"><MessageCircle size={16} aria-hidden="true" />{t.tryChat}</button>
       </form>
-    </div>
+    </section>
     {modelId !== undefined && <Chat key={modelId} roomId={roomId} model={modelId} lang={lang} t={t} />}
   </>
 }
 
+function AgreementProgress({ entry, incoming, t }: { entry: LocalRental; incoming: boolean; t: Messages }) {
+  return <ol class="agreement-progress" aria-label={t.progress}>
+    {agreementSteps(entry, incoming).map(({ label, state, hint }) => {
+      const Icon = state === 'done' ? Check : state === 'stopped' ? X : Circle
+      return <li key={label} data-state={state} aria-current={state === 'current' ? 'step' : undefined}>
+        <span class="step-icon"><Icon size={14} aria-hidden="true" /></span>
+        <div>
+          {state === 'done' && <span class="sr-only">{t.stepDone} · </span>}
+          {state === 'waiting' && <span class="sr-only">{t.stepWaiting} · </span>}
+          <span>{t[label]}</span>
+          {hint && <small>{t[hint]}</small>}
+        </div>
+      </li>
+    })}
+  </ol>
+}
+
 export function Agreements({ incoming, entries, offers, hasRoom, profiles, busy, lang, t, decide }: {
   incoming: boolean; entries: LocalRental[]; offers: ListedOffer[]; hasRoom(key: string): boolean
-  profiles: Pick<ProfileDirectory, 'rootFor'>
+  profiles: Pick<ProfileDirectory, 'find' | 'rootFor'>
   busy: boolean; lang: Lang; t: Messages; decide(id: string, choice: 'accept' | 'reject'): void
 }) {
   const [filter, setFilter] = useState('')
+  const [confirmation, setConfirmation] = useState<{ id: string; choice: 'accept' | 'reject'; open: boolean }>()
   const visible = entries.filter(({ rental }) => !filter || rental.status === filter)
+  const confirming = confirmation && entries.find(({ rental }) => rental.context.id === confirmation.id)?.rental
+  const close = () => setConfirmation(current => current && { ...current, open: false })
   return <>
     <Heading title={incoming ? t.inbox : t.agreements} />
     {entries.length > 0 && <div class="filters">
@@ -66,16 +91,13 @@ export function Agreements({ incoming, entries, offers, hasRoom, profiles, busy,
         const key = rental.offer.recordId
         const current = offers.some(record => record.recordId === key)
         const configured = hasRoom(key)
-        const otherParty = incoming ? rental.context.consumer : rental.context.provider
-        const root = profiles.rootFor(otherParty)
         return <article class={'panel agreement ' + rental.status} key={rental.context.id}>
           <span class="state">{t[rental.status]}</span>
           <h2>{offer.title}</h2>
-          <dl class="metadata">
-            <div><dt>{incoming ? t.consumer : t.provider}</dt><dd><code>{otherParty}</code></dd></div>
-            {root && <div><dt>{t.verifiedPerson}</dt><dd><code>{root}</code></dd></div>}
-            <div><dt>{t.agreementId}</dt><dd><code>{rental.context.id}</code></dd></div>
-          </dl>
+          <PartyProfile did={incoming ? rental.context.consumer : rental.context.provider}
+            label={incoming ? t.consumer : t.provider} profiles={profiles}
+            fallbackName={incoming ? undefined : offer.providerName} t={t} />
+          <AgreementProgress entry={entry} incoming={incoming} t={t} />
           <section class="agreement-terms" aria-label={t.snapshot}>
             <p class="muted">{t.snapshot}</p>
             <p class="preline">{offer.description}</p>
@@ -83,20 +105,33 @@ export function Agreements({ incoming, entries, offers, hasRoom, profiles, busy,
           </section>
           {incoming && rental.status === 'pending' && <>
             <div class="actions">
-              <button type="button" class="primary" onClick={() => decide(rental.context.id, 'accept')}
-                disabled={busy || !configured}>{t.approve}</button>
-              <button type="button" onClick={() => decide(rental.context.id, 'reject')} disabled={busy}>{t.reject}</button>
+              <button type="button" class="primary" data-testid="approve-request" disabled={busy || !configured}
+                onClick={() => setConfirmation({ id: rental.context.id, choice: 'accept', open: true })}>{t.approve}</button>
+              <button type="button" data-testid="reject-request" disabled={busy}
+                onClick={() => setConfirmation({ id: rental.context.id, choice: 'reject', open: true })}>{t.reject}</button>
             </div>
             {!configured && (current
-              ? <a href={'#/edit/' + key}>{t.configureRoom}</a>
+              ? <p><a href={'#/edit/' + key}>{t.configureRoom}</a></p>
               : <p class="muted">{t.offerUnavailable}</p>)}
           </>}
-          {!incoming && rental.status === 'pending' && <p class="muted">{t.pendingHint}</p>}
-          {!incoming && rental.status === 'formed' && <TrialControls entry={entry} t={t} lang={lang} />}
+          {!incoming && rental.status === 'formed' && entry.roomId && <TrialControls entry={entry} t={t} lang={lang} roomId={entry.roomId} />}
+          <details class="agreement-details">
+            <summary>{t.details}</summary>
+            <div><span>{t.agreementId}</span><code>{rental.context.id}</code>
+              <CopyButton value={rental.context.id} label={t.agreementId} t={t} compact />
+            </div>
+          </details>
         </article>
       })}
     </div> : <EmptyState icon={incoming ? Inbox : ClipboardCheck} title={entries.length ? t.noMatchingAgreements : incoming ? t.noInbox : t.noAgreements}>
       {!incoming && !entries.length && <a class="button" href="#/">{t.startBrowsing}</a>}
     </EmptyState>}
+    {confirmation && confirming && <AgreementConfirmation open={confirmation.open} kind={confirmation.choice} offer={confirming.offer.body}
+      did={confirming.context.consumer} profiles={profiles} t={t} close={close}
+      disabled={busy || confirming.status !== 'pending' || (confirmation.choice === 'accept' && !hasRoom(confirming.offer.recordId))}
+      confirm={() => {
+        close()
+        decide(confirmation.id, confirmation.choice)
+      }} />}
   </>
 }

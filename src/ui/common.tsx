@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { CircleAlert, X } from 'lucide-preact'
+import { Check, CircleAlert, CircleCheck, Copy, X } from 'lucide-preact'
 import type { LucideIcon } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Messages } from '../i18n'
@@ -32,19 +32,33 @@ export function Dialog({ open, title, closeLabel, onClose, children }: {
   </dialog>
 }
 
-export function ErrorToast({ text, closeLabel, close }: { text: string; closeLabel: string; close(): void }) {
-  return <div class="toast">
-    <div role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{text}</span></div>
+export function Toast({ text, error, closeLabel, close }: { text: string; error?: boolean; closeLabel: string; close(): void }) {
+  const Icon = error ? CircleAlert : CircleCheck
+  return <div class={error ? 'toast' : 'toast toast-success'}>
+    <div role={error ? 'alert' : 'status'}><Icon size={18} aria-hidden="true" /><span>{text}</span></div>
     <button type="button" class="icon-button" onClick={close} aria-label={closeLabel}><X size={17} aria-hidden="true" /></button>
   </div>
 }
 
 export function CopyField({ value, label, t }: { value: string; label: string; t: Messages }) {
-  const [copied, setCopied] = useState(false)
   return <div class="copy-field">
     <label>{label}<input value={value} readOnly onFocus={event => event.currentTarget.select()} /></label>
-    {navigator.clipboard && <button type="button" onClick={() => {
-      void navigator.clipboard.writeText(value).then(() => setCopied(true), () => setCopied(false))
-    }}>{copied ? t.copied : t.copy}</button>}
+    <CopyButton value={value} label={label} t={t} />
   </div>
+}
+
+export function CopyButton({ value, label, t, compact }: { value: string; label: string; t: Messages; compact?: boolean }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [copied])
+  if (!navigator.clipboard) return null
+  const Icon = copied ? Check : Copy
+  const action = copied ? t.copied : t.copyLabel.replace('{label}', label)
+  return <button type="button" class={compact ? 'icon-button copy-compact' : undefined} aria-label={action} title={action}
+    onClick={() => { void navigator.clipboard.writeText(value).then(() => setCopied(true), () => setCopied(false)) }}>
+    {compact ? <Icon size={15} aria-hidden="true" /> : copied ? t.copied : t.copy}
+  </button>
 }
