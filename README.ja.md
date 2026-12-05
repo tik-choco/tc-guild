@@ -55,7 +55,7 @@ Vitest では署名付きレコード、2 者の締結・拒否、改ざん・�
 `just deploy` には `just` と `guru` が必要です。
 
 1. `.env.example` を `.env` にコピーし、`FTPS_HOST` と `FTPS_USER` を設定します。配信先ディレクトリ `FTPS_REMOTE_DIR` と、それが配信される URL パス `FTPS_BASE_PATH`（例 `/guild/`）も設定します。
-2. 端末ごとに一度 `just ftps-login` を実行してパスワードを保存します。Windows は DPAPI で暗号化して `%APPDATA%\tc-guild\ftps.cred`、Linux / macOS は所有者だけが読めるファイル（mode 600）`~/.config/tik-choco/ftps.cred` に保存します（`FTPS_CRED_FILE` で変更可）。環境変数 `FTPS_PASSWORD` があればそちらを優先します。
+2. 端末ごとに一度 `just ftps-login` を実行してパスワードを保存します。Windows は DPAPI で暗号化して `%APPDATA%\tc-guild\ftps.cred` に保存します。Linux / macOS は各プロジェクトで `$XDG_CONFIG_HOME/tik-choco/ftps.cred`（既定は `~/.config/tik-choco/ftps.cred`）を共有します。`systemd-creds` があれば暗号化し、なければ平文ファイルに保存します（いずれも mode 600）。保存先は `FTPS_CRED_FILE` で変更でき、実行時は環境変数 `FTPS_PASSWORD` が優先されます。
 3. 変更をコミットした `develop` ブランチで `just deploy` を実行します。`guru merge main` が `main` にマージ・push して `develop` に戻り、`FTPS_BASE_PATH` 向けにビルドした `dist/` を FTPS で配信します。サーバー側の `.deploy-manifest.json` を使って変更を判定します。
 
 `just deploy --dry` はアップロード予定を表示します。この場合も `main` へのマージ・push と FTPS 接続が行われます。配信ビルドだけを確認するには `FTPS_BASE_PATH=/guild/ npm run build` を使います。`--verify`、`--full`、`--prune`、`--verbose` の説明は `node scripts/ftps-upload.mjs --help` で表示できます。
