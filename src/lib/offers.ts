@@ -1,7 +1,7 @@
-import { canonicalJson } from '@tik-choco/mistsign'
+import { canonicalJson, compareRecords, recordDigest, signEnvelope, verifyEnvelope } from '@tik-choco/mistseed/envelope'
+import type { RecordEnvelopeV2 } from '@tik-choco/mistseed/envelope'
 import type { DidSigner } from '@tik-choco/mistsign/agreement'
-import { encoder, fields, sign, uuid, validDid, verify } from './wire'
-import type { Signed } from './wire'
+import { encoder, fields, uuid, validDid } from './wire'
 
 export const offerLimits = { title: 100, description: 1500, name: 100, modelDescription: 240, models: 8, tags: 10, tag: 32, notes: 400, bytes: 10_000 }
 export type Lang = 'ja' | 'en'
@@ -13,15 +13,15 @@ export type OfferInput = {
   tags: string[]
   lang: Lang
 }
-type OfferVersion = { id: string; providerDid: string; createdAt: number; updatedAt: number }
-export type Offer = OfferVersion & OfferInput & { providerName: string; deleted: false }
-export type Tombstone = OfferVersion & { deleted: true }
-export type OfferRecord = Signed<'offer', Offer | Tombstone>
-export type ListedOffer = Signed<'offer', Offer>
+type OfferVersion = { id: string; providerDid: string; createdAt: number }
+export type Offer = OfferVersion & OfferInput & { providerName: string }
+export type ListedOffer = RecordEnvelopeV2 & { op: 'put'; body: Offer }
+export type OfferRecord = ListedOffer | (RecordEnvelopeV2 & { op: 'delete'; body: OfferVersion })
+export const offerType = 'tc-guild:offer'
 
-export const offerKey = (offer: OfferVersion) => offer.providerDid + '/' + offer.id
+const offerKey = (offer: OfferVersion) => offer.providerDid + '/' + offer.id
 
-export const listed = (record: OfferRecord): record is ListedOffer => !record.payload.deleted
+export const listed = (record: OfferRecord): record is ListedOffer => record.op === 'put'
 
 const text = (value: unknown, limit: number, nonempty = true): value is string =>
   typeof value === 'string' && value.length <= limit && (!nonempty || value.trim().length > 0)
@@ -29,15 +29,14 @@ const text = (value: unknown, limit: number, nonempty = true): value is string =
 const positive = (value: unknown, limit: number): value is number =>
   Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= limit
 
-function validOffer(value: unknown): value is Offer | Tombstone {
-  const versionKeys = ['id', 'providerDid', 'createdAt', 'updatedAt', 'deleted']
+function validOffer(value: unknown, op: 'put' | 'delete'): value is Offer | OfferVersion {
+  const versionKeys = ['id', 'providerDid', 'createdAt']
   const liveKeys = ['providerName', 'title', 'description', 'models', 'terms', 'tags', 'lang']
-  if (!fields(value, ...versionKeys) && !fields(value, ...versionKeys, ...liveKeys)) return false
-  if (!uuid(value.id) || !validDid(value.providerDid) || !positive(value.createdAt, 8.64e15)
-    || !positive(value.updatedAt, 8.64e15) || value.updatedAt < value.createdAt) return false
-  if (value.deleted === true) return fields(value, ...versionKeys)
+  if (!fields(value, ...versionKeys, ...(op === 'put' ? liveKeys : []))) return false
+  if (!uuid(value.id) || !validDid(value.providerDid) || !positive(value.createdAt, 8.64e15)) return false
+  if (op === 'delete') return true
   const { providerName, title, description, models, terms, tags, lang } = value
-  return value.deleted === false && text(providerName, offerLimits.name, false)
+  return text(providerName, 128, false)
     && text(title, offerLimits.title) && text(description, offerLimits.description)
     && Array.isArray(models) && models.length > 0 && models.length <= offerLimits.models
     && models.every(model => fields(model, 'name', 'description') && text(model.name, offerLimits.name)
@@ -50,40 +49,47 @@ function validOffer(value: unknown): value is Offer | Tombstone {
     && (lang === 'ja' || lang === 'en')
 }
 
-export async function readOffer(value: unknown): Promise<OfferRecord | undefined> {
-  if (!fields(value, 'v', 'kind', 'from', 'payload', 'signature') || !validOffer(value.payload)
-    || value.from !== value.payload.providerDid) return
-  try {
-    if (encoder.encode(canonicalJson(value)).length > offerLimits.bytes) return
-    const checked = await verify(value, 'offer')
-    if (checked) return { ...checked, payload: value.payload }
-  } catch { /* Bad data is ignored. */ }
+export async function readOffer(raw: string | Uint8Array): Promise<OfferRecord | undefined> {
+  if ((typeof raw === 'string' ? encoder.encode(raw).length : raw.length) > offerLimits.bytes) return
+  const result = await verifyEnvelope(raw, { channel: 'record' })
+  if (!result.ok) return
+  const { envelope: record } = result
+  // Guild records use leaf ownership and an exact public schema, including for deletion.
+  if (!fields(record, 'v', 'kind', 'type', 'fromId', 'personId', 'ts', 'body', 'collection', 'recordId', 'rev', 'op', 'signature')
+    || record.collection !== offerType || record.type !== offerType
+    || !validOffer(record.body, record.op) || record.body.providerDid !== result.leaf
+    || record.recordId !== offerKey(record.body) || record.ts < record.body.createdAt) return
+  return record as OfferRecord
 }
 
 export async function writeOffer(
   signer: DidSigner, input: OfferInput | undefined, providerName: string, previous?: OfferRecord, now = Date.now(),
 ): Promise<OfferRecord> {
-  if (previous && previous.payload.providerDid !== signer.did) throw new Error('notOwner')
-  if (previous?.payload.deleted || (!previous && !input)) throw new Error('offerUnavailable')
-  const last = previous?.payload
+  if (previous && previous.fromId !== signer.did) throw new Error('notOwner')
+  if (previous?.op === 'delete' || (!previous && !input)) throw new Error('offerUnavailable')
   const version = {
     providerDid: signer.did,
-    id: last?.id ?? crypto.randomUUID(),
-    createdAt: last?.createdAt ?? now,
-    updatedAt: last ? Math.max(last.updatedAt + 1, now) : now,
+    id: previous?.body.id ?? crypto.randomUUID(),
+    createdAt: previous?.body.createdAt ?? now,
   }
-  const payload = input ? { ...input, ...version, providerName, deleted: false as const } : { ...version, deleted: true as const }
-  if (!validOffer(payload)) throw new Error('invalidOffer')
-  const record = await sign(signer, 'offer', payload)
-  if (encoder.encode(canonicalJson(record)).length > offerLimits.bytes) throw new Error('invalidOffer')
-  return record
+  const op = input ? 'put' : 'delete'
+  const body = input ? { ...input, ...version, providerName } : version
+  if (!validOffer(body, op)) throw new Error('invalidOffer')
+  try {
+    const record = await signEnvelope(signer, {
+      kind: 'record', collection: offerType, type: offerType, recordId: offerKey(version), op,
+      ts: Math.max(now, previous?.ts ?? now), rev: (previous?.rev ?? 0) + 1, body,
+    })
+    if (encoder.encode(canonicalJson(record)).length <= offerLimits.bytes) return record as OfferRecord
+  } catch { /* Invalid strings or an exhausted revision cannot be published. */ }
+  throw new Error('invalidOffer')
 }
 
-export function supersedesOffer(candidate: OfferRecord, current?: OfferRecord) {
+export async function supersedesOffer(candidate: OfferRecord, current?: OfferRecord) {
   if (!current) return true
-  if (offerKey(candidate.payload) !== offerKey(current.payload)
-    || candidate.payload.createdAt !== current.payload.createdAt) return false
-  if (candidate.payload.deleted !== current.payload.deleted) return candidate.payload.deleted
-  return candidate.payload.updatedAt > current.payload.updatedAt
-    || candidate.payload.updatedAt === current.payload.updatedAt && candidate.signature > current.signature
+  if (candidate.recordId !== current.recordId || candidate.body.createdAt !== current.body.createdAt) return false
+  // Deletion is final for this ID, even when a concurrent or replayed put has a higher revision.
+  if (candidate.op !== current.op) return candidate.op === 'delete'
+  const [next, prior] = await Promise.all([recordDigest(candidate), recordDigest(current)])
+  return compareRecords({ envelope: candidate, digest: next }, { envelope: current, digest: prior }) > 0
 }

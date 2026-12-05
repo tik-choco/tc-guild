@@ -1,10 +1,8 @@
-import { canonicalJson, parseStrictJson } from '@tik-choco/mistsign'
-import { isEd25519DidKey, signStringWithDidIdentity, verifyStringWithDid } from '@tik-choco/mistseed/identity/core'
-import type { DidSigner } from '@tik-choco/mistsign/agreement'
+import { canonicalJson, parseStrictJson } from '@tik-choco/mistseed/envelope'
+import { isEd25519DidKey } from '@tik-choco/mistseed/identity/core'
 
 export const encoder = new TextEncoder()
-const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-const maxFrame = 48_000
+export const maxFrame = 48_000
 
 export function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -38,11 +36,8 @@ export function decodeFrame(bytes: unknown): unknown {
   if (!(bytes instanceof Uint8Array) && !(bytes instanceof ArrayBuffer)) return undefined
   if (bytes.byteLength > maxFrame) return undefined
   try {
-    const raw = decoder.decode(bytes)
-    const parsed = parseStrictJson(raw, 'signature')
-    // The shared mistsign JSON parser normalizes duplicate keys and -0.
-    if (canonicalJson(parsed) === raw) return parsed
-  } catch { /* Only the canonical wire format is accepted. */ }
+    return parseStrictJson(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes))
+  } catch { /* Invalid JSON is ignored. */ }
 }
 
 export function base64(bytes: Uint8Array) {
@@ -53,32 +48,4 @@ export function base64(bytes: Uint8Array) {
 
 export function fromBase64(value: string) {
   return Uint8Array.from(atob(value), char => char.charCodeAt(0))
-}
-
-export type Signed<K extends string, P> = {
-  v: 1
-  kind: K
-  from: string
-  payload: P
-  signature: string
-}
-
-function signaturePayload(value: Omit<Signed<string, unknown>, 'signature'>) {
-  return 'tc-guild:v1\n' + canonicalJson(value)
-}
-
-export async function sign<K extends string, P>(signer: DidSigner, kind: K, payload: P): Promise<Signed<K, P>> {
-  const value = { v: 1 as const, kind, from: signer.did, payload }
-  return { ...value, signature: await signStringWithDidIdentity(signer, signaturePayload(value)) }
-}
-
-export async function verify<K extends string>(value: unknown, kind: K): Promise<Signed<K, unknown> | undefined> {
-  if (!fields(value, 'v', 'kind', 'from', 'payload', 'signature') || value.v !== 1 || value.kind !== kind
-    || !validDid(value.from) || typeof value.signature !== 'string' || !/^[A-Za-z0-9_-]{86}$/.test(value.signature)) return
-  const { from, payload, signature } = value
-  try {
-    if (await verifyStringWithDid(from, signaturePayload({ v: 1, kind, from, payload }), signature)) {
-      return { v: 1, kind, from, payload, signature }
-    }
-  } catch { /* Invalid key, payload or signature. */ }
 }

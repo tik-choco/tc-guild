@@ -1,11 +1,11 @@
-import { canonicalJson } from '@tik-choco/mistsign'
+import { canonicalJson, recordDigest } from '@tik-choco/mistseed/envelope'
 import {
   agreementId, createBundle, createProposal, mergeBundles, signDecision, verifyAgreement, verifyDecision,
 } from '@tik-choco/mistsign/agreement'
 import type { Bundle, Choice, DidSigner, Proposal } from '@tik-choco/mistsign/agreement'
 import { listed, offerLimits, readOffer } from './offers'
 import type { ListedOffer } from './offers'
-import { agreementHash, base64, decodeFrame, encoder, fields, fromBase64, object, roomIdValid, validDid } from './wire'
+import { agreementHash, base64, encoder, fields, fromBase64, object, roomIdValid, validDid } from './wire'
 
 export const rentalPurpose = 'tc-guild/rental-v1'
 // mistsign v1 requires a reverse-DNS namespace plus a colon.
@@ -35,30 +35,29 @@ function terms(offer: ListedOffer, digest: string): Proposal['terms'] {
     mediaType: 'text/plain',
     text: canonicalJson({
       purpose: rentalPurpose,
-      offerId: offer.payload.id,
+      offerId: offer.body.id,
       offerSnapshotSha256: digest,
-      ...offer.payload.terms,
+      ...offer.body.terms,
     }),
   }
 }
 
 export async function makeRental(offer: ListedOffer, consumer: DidSigner): Promise<Rental> {
-  const checked = await readOffer(offer)
-  if (!checked || !listed(checked) || checked.from === consumer.did) throw new Error('invalidRental')
+  const checked = await readOffer(canonicalJson(offer))
+  if (!checked || !listed(checked) || checked.fromId === consumer.did) throw new Error('invalidRental')
   const bytes = encoder.encode(canonicalJson(checked))
-  const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-    byte => byte.toString(16).padStart(2, '0')).join('')
+  const sha256 = await recordDigest(checked)
   const proposal = createProposal({
     purpose: agreementPurpose,
     proposer: consumer.did,
     createdAt: new Date().toISOString(),
     formation: { mode: 'all' },
     timePolicy: 'self-declared-ok',
-    parties: [{ role: 'provider', did: checked.from }, { role: 'consumer', did: consumer.did }],
+    parties: [{ role: 'provider', did: checked.fromId }, { role: 'consumer', did: consumer.did }],
     subjects: [{ id: 'offer-snapshot', sha256, size: bytes.length, mediaType: 'application/json', inlineBase64: base64(bytes) }],
     terms: terms(checked, sha256),
   })
-  const context = { id: agreementId(proposal), provider: checked.from, consumer: consumer.did }
+  const context = { id: agreementId(proposal), provider: checked.fromId, consumer: consumer.did }
   const decision = await signDecision(proposal, 'accept', consumer)
   const rental = await readRental(await createBundle(proposal, [decision]), context)
   if (!rental || rental.status !== 'pending') throw new Error('invalidRental')
@@ -87,8 +86,8 @@ export async function readRental(value: unknown, context: RentalContext): Promis
     if (result.parties.find(party => party.role === 'consumer')?.vote !== 'accepted'
       || result.decisions.some(decision => !decision.eligible
         || (decision.party === context.consumer ? decision.decision !== 'accept' : decision.decision === 'withdraw'))) return
-    const offer = await readOffer(decodeFrame(fromBase64(subject.inlineBase64)))
-    if (!offer || !listed(offer) || offer.from !== context.provider
+    const offer = await readOffer(fromBase64(subject.inlineBase64))
+    if (!offer || !listed(offer) || offer.fromId !== context.provider || await recordDigest(offer) !== subject.sha256
       || canonicalJson(terms(offer, subject.sha256)) !== canonicalJson(bundle.proposal.terms)) return
     return { context, offer, bundle, status: result.status }
   } catch { /* Invalid bundles leave the local agreement unchanged. */ }
