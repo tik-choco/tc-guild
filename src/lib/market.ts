@@ -1,0 +1,176 @@
+import { canonicalJson } from '@tik-choco/mistsign'
+import type { DidSigner } from '@tik-choco/mistsign/agreement'
+import { storagePrefix } from '../crypto/identity'
+import { startNetwork } from './network'
+import type { NetworkStatus } from './network'
+import { listed, offerKey, readOffer, supersedesOffer, writeOffer } from './offers'
+import type { ListedOffer, OfferInput, OfferRecord } from './offers'
+import { decideRental, makePrivateBody, makeRental, readContext, readRental, receiveRental, receiveRoom } from './rentals'
+import type { Rental } from './rentals'
+import { agreementHash, object, roomIdValid } from './wire'
+
+type LocalOffer = { record: OfferRecord; roomId?: string }
+export type LocalRental = { rental: Rental; roomId?: string }
+type View = { offers: ListedOffer[]; rentals: LocalRental[]; network: NetworkStatus }
+
+export async function openMarket(signer: DidSigner, changed: (view: View) => void, failed: () => void) {
+  const offers = new Map<string, LocalOffer>()
+  const rentals = new Map<string, LocalRental>()
+  const storage = localStorage
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+  const prefix = storagePrefix + signer.did + ':'
+
+  for (const key of keys) {
+    if (!key?.startsWith(prefix)) continue
+    let value: unknown
+    try { value = JSON.parse(storage.getItem(key) ?? '') }
+    catch { continue }
+    if (!object(value)) continue
+    if (key.startsWith(prefix + 'offer:')) {
+      const record = await readOffer(value.record)
+      if (!record || key !== prefix + 'offer:' + offerKey(record.payload)) continue
+      const room = record.from === signer.did && listed(record) && roomIdValid(value.roomId) ? value.roomId : undefined
+      offers.set(offerKey(record.payload), { record, roomId: room })
+    } else if (key.startsWith(prefix + 'rental:')) {
+      const context = readContext(value.context)
+      if (!context || key !== prefix + 'rental:' + context.id
+        || (context.provider !== signer.did && context.consumer !== signer.did)) continue
+      const rental = await readRental(value.bundle, context)
+      if (rental) rentals.set(context.id, {
+        rental, roomId: rental.status === 'formed' && roomIdValid(value.roomId) ? value.roomId : undefined,
+      })
+    }
+  }
+
+  let status: NetworkStatus = { state: 'joining', peers: 0 }
+  let queue = Promise.resolve()
+  function apply<T>(fn: () => Promise<T>): Promise<T> {
+    const next = queue.then(fn)
+    queue = next.then(() => {}, () => {})
+    return next
+  }
+  function notify() {
+    changed({
+      offers: [...offers.values()].map(entry => entry.record).filter(listed)
+        .sort((a, b) => b.payload.updatedAt - a.payload.updatedAt),
+      rentals: [...rentals.values()].sort((a, b) => b.rental.bundle.proposal.createdAt.localeCompare(a.rental.bundle.proposal.createdAt)),
+      network: status,
+    })
+  }
+
+  function storeOffer(record: OfferRecord, roomId?: string) {
+    const key = offerKey(record.payload)
+    const entry = { record, roomId }
+    storage.setItem(prefix + 'offer:' + key, JSON.stringify(entry))
+    offers.set(key, entry)
+    notify()
+  }
+
+  function storeRental(rental: Rental, roomId?: string) {
+    storage.setItem(prefix + 'rental:' + rental.context.id, JSON.stringify({ context: rental.context, bundle: rental.bundle, roomId }))
+    rentals.set(rental.context.id, { rental, roomId })
+    notify()
+  }
+
+  async function sendRental({ rental, roomId }: LocalRental, toDid?: string) {
+    const isProvider = rental.context.provider === signer.did
+    if (isProvider ? rental.status === 'pending' : rental.status !== 'pending') return
+    const { to, message } = makePrivateBody(rental, signer.did)
+    if (toDid && to !== toDid) return
+    await network.sendPrivate(to, message)
+    if (isProvider && rental.status === 'formed' && roomId) {
+      await network.sendPrivate(to, { kind: 'room', id: rental.context.id, roomId })
+    }
+  }
+
+  function syncPrivate(to?: string) {
+    void (async () => {
+      for (const entry of rentals.values()) await sendRental(entry, to)
+    })().catch(failed)
+  }
+
+  const network = startNetwork({
+    signer,
+    snapshot: () => Array.from(offers.values(), entry => entry.record),
+    changed(next) { status = next; notify() },
+    connected: syncPrivate,
+    retryPrivate: syncPrivate,
+    receiveOffer(value) {
+      return apply(async () => {
+        if (!object(value) || !object(value.payload) || typeof value.payload.providerDid !== 'string'
+          || typeof value.payload.id !== 'string') return
+        const current = offers.get(value.payload.providerDid + '/' + value.payload.id)
+        if (current?.record.signature === value.signature) return
+        const record = await readOffer(value)
+        if (record && supersedesOffer(record, current?.record)) storeOffer(record, listed(record) ? current?.roomId : undefined)
+      }).catch(failed)
+    },
+    receivePrivate(message, from) {
+      return apply(async () => {
+        if (!agreementHash(message.id)) return
+        const previous = rentals.get(message.id)
+        if (message.kind === 'room') {
+          const roomId = receiveRoom(message, from, signer.did, previous?.rental)
+          if (roomId && previous && !previous.roomId) storeRental(previous.rental, roomId)
+          return
+        }
+        if (previous && message.kind === 'request') return
+        if (previous && message.kind === 'response' && canonicalJson(previous.rental.bundle) === canonicalJson(message.bundle)) return
+        const rental = await receiveRental(message, from, signer.did, previous?.rental)
+        if (!rental) return
+        if (!previous && !offers.has(offerKey(rental.offer.payload))) return
+        storeRental(rental, rental.status === 'formed' ? previous?.roomId : undefined)
+      }).catch(failed)
+    },
+  })
+
+  return {
+    getRoom: (key: string) => offers.get(key)?.roomId ?? '',
+    save(input: OfferInput, displayName: string, roomId: string, key?: string) {
+      return apply(async () => {
+        const current = key === undefined ? undefined : offers.get(key)?.record
+        if (key !== undefined && !current) throw new Error('offerUnavailable')
+        if (roomId && !roomIdValid(roomId)) throw new Error('invalidRoom')
+        const record = await writeOffer(signer, input, displayName, current)
+        storeOffer(record, roomId || undefined)
+        network.publish(record)
+        return offerKey(record.payload)
+      })
+    },
+    remove(key: string) {
+      return apply(async () => {
+        const current = offers.get(key)?.record
+        if (!current) throw new Error('offerUnavailable')
+        const record = await writeOffer(signer, undefined, '', current)
+        storeOffer(record)
+        network.publish(record)
+      })
+    },
+    request(offer: ListedOffer) {
+      return apply(async () => {
+        const key = offerKey(offer.payload)
+        const current = offers.get(key)?.record
+        if (!current || !listed(current) || current.signature !== offer.signature) throw new Error('offerChanged')
+        const existing = [...rentals.values()].some(({ rental }) => rental.context.consumer === signer.did
+          && rental.status === 'pending' && offerKey(rental.offer.payload) === key)
+        if (existing) throw new Error('alreadyPending')
+        const rental = await makeRental(current, signer)
+        storeRental(rental)
+        syncPrivate(rental.context.provider)
+      })
+    },
+    decide(id: string, choice: 'accept' | 'reject') {
+      return apply(async () => {
+        const previous = rentals.get(id)?.rental
+        if (!previous) throw new Error('invalidRental')
+        const roomId = choice === 'accept' ? offers.get(offerKey(previous.offer.payload))?.roomId : undefined
+        if (choice === 'accept' && !roomId) throw new Error('missingRoom')
+        const rental = await decideRental(previous, choice, signer)
+        storeRental(rental, roomId)
+        syncPrivate(rental.context.consumer)
+      })
+    },
+    dispose: network.dispose,
+  }
+}
+export type Market = Awaited<ReturnType<typeof openMarket>>
