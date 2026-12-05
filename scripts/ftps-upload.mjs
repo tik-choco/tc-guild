@@ -1,19 +1,23 @@
 // Uploads dist/ over FTPS, sending only files whose content changed since the last upload.
 // State lives on the server (.deploy-manifest.json: path -> sha1), so any machine can deploy.
 // Entry files (*.html) go last so the referenced assets are available first.
-// On Windows, --login stores the password with DPAPI (default %APPDATA%/tc-guild/ftps.cred, override with FTPS_CRED_FILE).
+// --login stores the password once per machine, shared by projects using this script:
+//   Windows: DPAPI-encrypted, default %APPDATA%/tc-guild/ftps.cred
+//   Linux/macOS: owner-only file (mode 600), default $XDG_CONFIG_HOME/tik-choco/ftps.cred (~/.config/...)
+// FTPS_CRED_FILE overrides the location.
 // FTPS_PASSWORD in the environment takes precedence over the shared credential.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join, posix, relative, sep } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join, posix, relative, sep } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { Client } from 'basic-ftp'
 
 const args = new Set(process.argv.slice(2))
 if (args.has('--help') || args.has('-h')) {
   console.log(`Usage: node scripts/ftps-upload.mjs [options]
-  --login    Store the password in the shared Windows DPAPI credential file
+  --login    Store the password in the per-machine credential file (DPAPI on Windows, mode 600 elsewhere)
   --build    Build for FTPS_BASE_PATH (default /guild/) before uploading
   --dry      List planned changes without uploading or removing files
   --verify   Check remote file sizes even for entries in the manifest
@@ -27,13 +31,42 @@ const build = args.has('--build'), dry = args.has('--dry'), verify = args.has('-
 const dotenvPassword = existsSync('.env') && /^[ \t]*FTPS_PASSWORD[ \t]*=/m.test(readFileSync('.env', 'utf8'))
 if (existsSync('.env')) process.loadEnvFile('.env')
 const env = process.env
-const credFile = env.FTPS_CRED_FILE || join(env.APPDATA || '', 'tc-guild', 'ftps.cred')
+const isWin = process.platform === 'win32'
+const credFile = env.FTPS_CRED_FILE || (isWin
+  ? join(env.APPDATA || '', 'tc-guild', 'ftps.cred')
+  : join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'tik-choco', 'ftps.cred'))
+// Read a line without echoing it (TTY), or the whole of piped stdin.
+const askHidden = prompt => new Promise(resolve => {
+  const { stdin, stdout } = process
+  stdin.setEncoding('utf8')
+  if (!stdin.isTTY) { let d = ''; stdin.on('data', c => { d += c }); stdin.on('end', () => resolve(d.replace(/\r?\n$/, ''))); return }
+  stdout.write(prompt); stdin.setRawMode(true); stdin.resume()
+  let s = ''
+  const done = () => { stdin.setRawMode(false); stdin.pause(); stdin.off('data', on); stdout.write('\n') }
+  const on = chunk => {
+    for (const c of chunk) {
+      if (c === '\r' || c === '\n') { done(); return resolve(s) }
+      if (c === '\u0003') { done(); process.exit(130) }
+      s = c === '\u007f' || c === '\b' ? s.slice(0, -1) : s + c
+    }
+  }
+  stdin.on('data', on)
+})
 const ps = (script, input, interactive = false) => spawnSync('powershell.exe', ['-NoLogo', '-NoProfile', '-Command', '[Console]::InputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8; ' + script],
   { env: { ...env, TC_CRED: credFile }, input, encoding: 'utf8', stdio: interactive ? 'inherit' : ['pipe', 'pipe', 'inherit'] })
 const SAVE = "$d = Split-Path $env:TC_CRED; New-Item -ItemType Directory -Force $d | Out-Null; $s | ConvertFrom-SecureString | Set-Content -Encoding ascii $env:TC_CRED"
 
 if (args.has('--login')) {
-  if (process.platform !== 'win32') { console.error('--login needs Windows (DPAPI); set FTPS_PASSWORD in the environment instead'); process.exit(1) }
+  if (!isWin) {
+    const secret = dotenvPassword && env.FTPS_PASSWORD ? env.FTPS_PASSWORD : await askHidden('FTPS password: ')
+    if (!secret) { console.error('empty password; nothing saved'); process.exit(1) }
+    mkdirSync(dirname(credFile), { recursive: true, mode: 0o700 })
+    writeFileSync(credFile, secret + '\n', { mode: 0o600 })
+    chmodSync(credFile, 0o600)
+    if (dotenvPassword) writeFileSync('.env', readFileSync('.env', 'utf8').replace(/^[ \t]*FTPS_PASSWORD[ \t]*=.*(\r?\n|$)/gm, ''))
+    console.log(`saved to ${credFile} (mode 600)${dotenvPassword ? ' (FTPS_PASSWORD removed from .env)' : ''}`)
+    process.exit(0)
+  }
   const r = dotenvPassword && env.FTPS_PASSWORD
     ? ps(`$s = ConvertTo-SecureString ([Console]::In.ReadToEnd()) -AsPlainText -Force; ${SAVE}`, env.FTPS_PASSWORD)
     : ps(`$s = Read-Host -AsSecureString 'FTPS password'; ${SAVE}`, undefined, true)
@@ -49,8 +82,13 @@ const password = () => {
     if (dotenvPassword) console.warn('FTPS_PASSWORD is plaintext in .env; run `just ftps-login` to move it out')
     return env.FTPS_PASSWORD
   }
-  if (process.platform !== 'win32') { console.error('set FTPS_PASSWORD in the environment'); process.exit(1) }
   if (!existsSync(credFile)) { console.error('no FTPS password; run `just ftps-login`'); process.exit(1) }
+  if (!isWin) {
+    if (statSync(credFile).mode & 0o077) { console.error(`${credFile} is readable by other users; run \`chmod 600 ${credFile}\``); process.exit(1) }
+    const secret = readFileSync(credFile, 'utf8').replace(/\r?\n$/, '')
+    if (!secret) { console.error(`${credFile} is empty; run \`just ftps-login\``); process.exit(1) }
+    return secret
+  }
   const r = ps('[Net.NetworkCredential]::new("", ((Get-Content -Raw $env:TC_CRED).Trim() | ConvertTo-SecureString)).Password')
   if (r.status !== 0 || !r.stdout.trim()) { console.error(`could not decrypt ${credFile}; run \`just ftps-login\` again`); process.exit(1) }
   return r.stdout.replace(/\r?\n$/, '')

@@ -29,10 +29,6 @@ deploy *args:
     if [ "$(git rev-parse --abbrev-ref HEAD)" != develop ]; then echo 'expected to be back on develop after merge' >&2; exit 1; fi
     node scripts/ftps-upload.mjs --build {{args}}
 
-[windows]
+# Store the FTPS password once per machine (Windows: DPAPI, Linux/macOS: ~/.config/tik-choco/ftps.cred, mode 600)
 ftps-login:
     node scripts/ftps-upload.mjs --login
-
-[unix]
-ftps-login:
-    @echo 'ftps-login needs Windows (DPAPI); set FTPS_PASSWORD in the environment instead' >&2; exit 1
