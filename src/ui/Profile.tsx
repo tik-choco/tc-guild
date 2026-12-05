@@ -1,6 +1,7 @@
 import { pairingError } from '@tik-choco/mistseed/identity'
 import type { ProfileBody } from '@tik-choco/mistseed/profile'
 import { sniffImage } from '@tik-choco/mistseed/profile/image'
+import { UserRound } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { errorText } from '../i18n'
 import type { Messages } from '../i18n'
@@ -28,8 +29,8 @@ export function ProfileAvatar({ profile, name }: { profile?: ProfileBody; name?:
   }, [cid])
   if (image && image.cid === cid) return <img class="profile-avatar" alt="" src={image.url} width="48" height="48" />
   const mark = profile?.emoji || [...(profile?.displayName ?? name ?? '').trim()][0]
-  return <span class={'profile-avatar avatar-fallback' + (mark ? '' : ' avatar-silhouette')} aria-hidden="true"
-    style={profile?.color ? { backgroundColor: profile.color } : undefined}>{mark && <span>{mark}</span>}</span>
+  return <span class="profile-avatar avatar-fallback" aria-hidden="true"
+    style={profile?.color ? { backgroundColor: profile.color } : undefined}>{mark ? <span>{mark}</span> : <UserRound size={23} />}</span>
 }
 
 export function Profile({ did, profiles, lang, t }: { did: string; profiles: ProfileDirectory; lang: Lang; t: Messages }) {

@@ -5,21 +5,26 @@ import { USER_PROFILE_TOPIC } from '@tik-choco/mistseed/profile'
 import { LLM_CONFIG_KEY } from '@tik-choco/mistai/llm-config'
 import { render } from 'preact'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { loadIdentity } from './crypto/identity'
 import { errorText, messages } from './i18n'
 import { configureAiSettings } from './lib/ai'
+import { useAgentTools } from './lib/agent-tools/provider'
+import { guildTools } from './lib/agent-tools/tools'
 import { appName, configureGuildNode } from './lib/mistClient'
 import { openProfiles } from './lib/profiles'
 import type { ProfileDirectory } from './lib/profiles'
 import { openMarket } from './lib/market'
 import type { Market } from './lib/market'
 import { Agreements } from './ui/Agreements'
-import { Heading } from './ui/common'
-import { pages, useHashRoute } from './ui/navigation'
-import { Catalog, OfferDetail, OfferForm } from './ui/Offers'
+import { AppHeader } from './ui/AppHeader'
+import { ErrorToast, Heading } from './ui/common'
+import { McpConfirmation, McpSettings } from './ui/McpSettings'
+import { useHashRoute } from './ui/navigation'
+import { Catalog, OfferDetail, OfferForm, SampleOffer } from './ui/Offers'
+import { markOnboardingDone, Onboarding, shouldShowOnboarding } from './ui/Onboarding'
 import { Profile } from './ui/Profile'
-import { getSettings, persistSettings, Preferences } from './ui/Settings'
+import { getSettings, persistSettings, Preferences, settingsKey, useAiNetwork, useDarkTheme } from './ui/Settings'
 import type { Settings } from './ui/Settings'
 import './styles.css'
 
@@ -36,7 +41,14 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [issue, setIssue] = useState<{ error: unknown }>()
   const [bootFailure, setBootFailure] = useState<{ error: unknown }>()
+  const [onboarding, setOnboarding] = useState(shouldShowOnboarding)
   const t = messages[settings.lang]
+  const dark = useDarkTheme(settings.theme)
+  useAiNetwork(route.page === 'settings' && route.tab === 'ai')
+  const tools = useMemo(() => market && profiles && guildTools({
+    market, did, displayName: id => profiles.find(id)?.body.displayName ?? '',
+  }), [market, did, profiles])
+  const agentTools = useAgentTools(tools, settings.mcpEnabled, settings.mcpWrites)
 
   useEffect(() => {
     let cancelled = false
@@ -70,10 +82,17 @@ function App() {
 
   useEffect(() => {
     document.documentElement.lang = settings.lang
-    document.documentElement.dataset.theme = settings.theme
-  }, [settings.lang, settings.theme])
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  }, [settings.lang, dark])
 
   useEffect(() => setIssue(undefined), [route])
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.storageArea === localStorage && (event.key === settingsKey || event.key === null)) setSettings(getSettings())
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
 
   function update(next: Settings) {
     try {
@@ -96,12 +115,19 @@ function App() {
   const offers = view?.offers ?? []
   const own = offers.filter(offer => offer.fromId === did)
   const rentals = view?.rentals ?? []
+  const approval = agentTools.approval
+  const approvalRental = approval?.request.name.startsWith('request.') ? rentals.find(({ rental }) =>
+    rental.context.provider === did && rental.context.id === approval.request.arguments.id)?.rental : undefined
   const network = view?.network
   const offer = 'key' in route ? offers.find(record => record.recordId === route.key) : undefined
-  const active = route.page === 'offer' ? 'browse' : route.page === 'new' || route.page === 'edit' ? 'mine' : route.page
+  const active = route.page === 'offer' || route.page === 'sample' ? 'browse'
+    : route.page === 'new' || route.page === 'edit' ? 'mine' : route.page === 'missing' ? undefined : route.page
 
   let content: ComponentChildren
-  if (bootFailure) content = <p class="error" role="alert">{errorText(t, bootFailure.error)}</p>
+  if (route.page === 'sample') content = <SampleOffer t={t} />
+  else if (route.page === 'settings') content = <Preferences current={settings} tab={route.tab} t={t} update={update}
+    showGuide={() => setOnboarding(true)} mcp={<McpSettings current={settings} update={update} runtime={agentTools} tools={tools} />} />
+  else if (bootFailure) content = <p class="error" role="alert">{errorText(t, bootFailure.error)}</p>
   else if (!market || !view || !profiles) content = <p role="status">{t.loading}</p>
   else if (route.page === 'browse' || route.page === 'mine') {
     content = <Catalog key={route.page} offers={route.page === 'mine' ? own : offers} own={route.page === 'mine'} profiles={profiles} t={t} />
@@ -123,27 +149,20 @@ function App() {
       (incoming ? rental.context.provider : rental.context.consumer) === did)} offers={offers} hasRoom={key => !!market.getRoom(key)}
       profiles={profiles} busy={busy} lang={settings.lang} t={t} decide={(id, choice) => run(() => market.decide(id, choice))} />
   } else if (route.page === 'profile') content = <Profile profiles={profiles} did={did} lang={settings.lang} t={t} />
-  else if (route.page === 'settings') content = <Preferences current={settings} t={t} update={update} />
   else content = <Heading title={t.missing}><a href="#/">{t.back}</a></Heading>
 
   return <>
-    <header class="site-head">
-      <div class="nav-wrap">
-        <a href="#/" class="brand">TC Guild</a>
-        <nav aria-label="TC Guild">
-          {pages.map(page => <a href={page === 'browse' ? '#/' : '#/' + page} key={page}
-            aria-current={active === page ? 'page' : undefined}>{t[page]}</a>)}
-        </nav>
-      </div>
-    </header>
+    <AppHeader active={active} dark={dark} t={t} toggleTheme={() => update({ ...settings, theme: dark ? 'light' : 'dark' })} />
     <main class="wrap">
-      {issue && <p class="error" role="alert">{errorText(t, issue.error)}</p>}
-      {content}
+      <div class="pane-enter" key={'key' in route ? route.page + route.key : route.page}>{content}</div>
     </main>
     {network && <footer class="site-footer wrap">
       <p role="status"><span class={'connection-dot ' + network.state} aria-hidden="true" />
         {t[network.state]}{network.state === 'joined' && ' · ' + network.peers + ' ' + t.peers}</p>
     </footer>}
+    {issue && <ErrorToast text={errorText(t, issue.error)} closeLabel={t.close} close={() => setIssue(undefined)} />}
+    <Onboarding open={onboarding} t={t} close={() => { markOnboardingDone(); setOnboarding(false) }} />
+    <McpConfirmation approval={approval} lang={settings.lang} rental={approvalRental} />
   </>
 }
 

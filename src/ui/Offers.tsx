@@ -1,15 +1,12 @@
 import { useState } from 'preact/hooks'
+import { ArrowLeft, ArrowRight, BookOpen, Box, Plus, Search, Store } from 'lucide-preact'
 import type { Messages } from '../i18n'
 import type { ListedOffer, Offer, OfferInput } from '../lib/offers'
-import { offerLimits } from '../lib/offers'
+import { matchesOffer, offerLimits } from '../lib/offers'
 import { roomIdLimit } from '../lib/wire'
 import type { ProfileDirectory } from '../lib/profiles'
-import { Heading } from './common'
+import { EmptyState, Heading } from './common'
 import { ProfileAvatar } from './Profile'
-
-const arrow = <svg aria-hidden="true" viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6">
-  <path d="M3 10h13m-5-5 5 5-5 5"/>
-</svg>
 
 type Profiles = Pick<ProfileDirectory, 'find' | 'rootFor'>
 
@@ -23,20 +20,15 @@ export function Catalog({ offers, own, profiles, t }: { offers: ListedOffer[]; o
   const tags = [...new Set(offers.flatMap(record => record.body.tags))].sort((a, b) => a.localeCompare(b))
   const visibleTag = tags.includes(tag) ? tag : ''
   const query = search.trim().toLowerCase()
-  const filtered = offers.filter(({ body: offer }) => {
-    const index = [offer.title, offer.description, providerName(offer, profiles, t), ...offer.tags, ...offer.models.flatMap(model => [model.name, model.description])]
-    return (!visibleTag || offer.tags.includes(visibleTag)) && index.some(text => text.toLowerCase().includes(query))
-  })
+  const filtered = offers.filter(({ body }) => matchesOffer(body, query, visibleTag, providerName(body, profiles, t)))
   return <>
     <Heading title={own ? t.mine : t.homeTitle}>
       {!own && <p>{t.homeIntro}</p>}
-      <a class="button primary" href="#/new">{t.newOffer}</a>
+      <a class="button primary" href="#/new"><Plus size={17} aria-hidden="true" />{t.newOffer}</a>
     </Heading>
     {!own && <div class="catalog-filters">
       <div class="search">
-        <svg aria-hidden="true" viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5">
-          <circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/>
-        </svg>
+        <Search size={18} aria-hidden="true" />
         <input type="search" aria-label={t.search} placeholder={t.search} value={search}
           onInput={event => setSearch(event.currentTarget.value)} />
       </div>
@@ -51,14 +43,16 @@ export function Catalog({ offers, own, profiles, t }: { offers: ListedOffer[]; o
           <span class="row-title">{offer.title}<small>{offer.models.map(model => model.name).join(' · ')}</small>
             <small>{providerName(offer, profiles, t)}</small></span>
           <span class="row-terms">{offer.terms.durationDays}{t.days} · {offer.terms.dailyLimit}{t.perDay}</span>
-          <span class="row-arrow">{arrow}</span>
+          <span class="row-arrow"><ArrowRight size={18} aria-hidden="true" /></span>
         </a>
       </li>)}
-    </ul> : <p class="empty">{offers.length ? t.noResults : own ? t.noMine : t.noOffers}</p>}
+    </ul> : <EmptyState icon={offers.length ? Search : own ? Store : Box} title={offers.length ? t.noResults : own ? t.noMine : t.noOffers}>
+      {!offers.length && !own && <a class="button" href="#/sample"><BookOpen size={16} aria-hidden="true" />{t.sample}</a>}
+    </EmptyState>}
   </>
 }
 
-export function OfferTerms({ offer, t }: { offer: Offer; t: Messages }) {
+export function OfferTerms({ offer, t }: { offer: Pick<Offer, 'models' | 'terms'>; t: Messages }) {
   return <div class="terms">
     <div>
       <h3>{t.models}</h3>
@@ -74,6 +68,22 @@ export function OfferTerms({ offer, t }: { offer: Offer; t: Messages }) {
   </div>
 }
 
+export function SampleOffer({ t }: { t: Messages }) {
+  return <>
+    <a class="back" href="#/"><ArrowLeft size={16} aria-hidden="true" />{t.back}</a>
+    <Heading title={t.sampleHeading}><p>{t.sampleIntro}</p></Heading>
+    <article class="panel detail">
+      <ul class="tags"><li>{t.sampleTag}</li></ul>
+      <h2>{t.sampleTitle}</h2>
+      <p>{t.sampleDescription}</p>
+      <OfferTerms t={t} offer={{
+        models: [{ name: 'Writing Assistant', description: t.sampleModel }],
+        terms: { durationDays: 7, dailyLimit: 25, notes: t.sampleNotes },
+      }} />
+    </article>
+  </>
+}
+
 export function OfferDetail({ record, owner, pending, busy, profiles, t, request, remove }: {
   record: ListedOffer; owner: boolean; pending: boolean; busy: boolean; profiles: Profiles; t: Messages; request(): void; remove(): void
 }) {
@@ -81,7 +91,7 @@ export function OfferDetail({ record, owner, pending, busy, profiles, t, request
   const profile = profiles.find(offer.providerDid)
   const root = profiles.rootFor(offer.providerDid)
   return <>
-    <a class="back" href="#/">{t.back}</a>
+    <a class="back" href="#/"><ArrowLeft size={16} aria-hidden="true" />{t.back}</a>
     <Heading title={offer.title}><p class="preline">{offer.description}</p></Heading>
     {offer.tags.length > 0 && <ul class="tags">{offer.tags.map(tag => <li key={tag}>{tag}</li>)}</ul>}
     <div class="panel detail">

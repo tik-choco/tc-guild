@@ -37,6 +37,19 @@ const ja = {
   notOwner: 'この出品は提供者のみが変更できます。', invalidRental: '契約の署名または条件を確認できませんでした。',
   alreadyPending: 'この出品にはすでに承認待ちの申込みがあります。', offerChanged: '出品が更新されました。最新の条件を確認してください。',
   noModels: '提供者の既定モデル',
+  toLight: 'ライトテーマに切り替え', toDark: 'ダークテーマに切り替え', close: '閉じる', previous: '前へ',
+  general: '一般', aiSettings: 'AI 接続', aiPanelTitle: 'AI 接続（mistai）', showGuide: '使い方を見る',
+  aiSettingsIntro: 'mistai で API や AI Network に接続できます。「提供」では、ブラウザーのタブを開いている間のモデル提供を設定できます。',
+  welcomeTitle: 'TC Guild へようこそ！', welcomeIntro: 'AI Network のモデルを探し、提供者に利用を申し込めます。',
+  welcomeSample: '設定なしで、モデルや利用条件が載ったサンプル出品を見てみましょう。',
+  guideTitle: '使い方', guideBrowse: 'モデル名やタグで出品を探し、利用条件を確認します。',
+  guideAgreement: '申込みが承認されたら、マイ契約からモデルをチャットで試せます。',
+  guideAi: 'モデルを提供する場合は、AI 接続から AI Network を設定できます。',
+  startBrowsing: '出品一覧へ', sample: 'サンプル出品を見る', sampleHeading: 'サンプル出品',
+  sampleIntro: '出品に表示されるモデルと利用条件の例です。',
+  sampleTitle: '文章の要約・下書きアシスタント', sampleDescription: '長い記事の要点を整理したり、日本語で短い下書きを作ったりできます。',
+  sampleModel: '要約と文章作成向けのチャットモデル', sampleNotes: 'チャットでのテキスト入力に対応します。',
+  sampleTag: '文章作成',
 }
 
 const en: typeof ja = {
@@ -76,6 +89,19 @@ const en: typeof ja = {
   notOwner: 'Only the provider can change this offer.', invalidRental: 'The agreement signatures or terms could not be verified.',
   alreadyPending: 'You already have a pending request for this offer.', offerChanged: 'The offer has changed. Review the latest terms.',
   noModels: 'Provider default model',
+  toLight: 'Switch to light theme', toDark: 'Switch to dark theme', close: 'Close', previous: 'Back',
+  general: 'General', aiSettings: 'AI connection', aiPanelTitle: 'AI connection (mistai)', showGuide: 'Open the guide',
+  aiSettingsIntro: 'Use mistai to connect to an API or AI Network. In Sharing you can offer models while this browser tab stays open.',
+  welcomeTitle: 'Welcome to TC Guild!', welcomeIntro: 'Find models on AI Network and request access from their providers.',
+  welcomeSample: 'Take a look at a sample offer to see its models and terms without setting anything up.',
+  guideTitle: 'How it works', guideBrowse: 'Search by model or tag and review the offer’s terms.',
+  guideAgreement: 'Once your request is approved, open My agreements to try the model in chat.',
+  guideAi: 'Open AI connection to set up AI Network and share your own models.',
+  startBrowsing: 'Browse offers', sample: 'See a sample offer', sampleHeading: 'Sample offer',
+  sampleIntro: 'See how models and usage terms appear in an offer.',
+  sampleTitle: 'Summarizing and drafting assistant', sampleDescription: 'Pull the main points out of long articles or write a quick first draft.',
+  sampleModel: 'Chat model for summaries and writing', sampleNotes: 'Supports text input in chat.',
+  sampleTag: 'Writing',
 }
 
 export type Messages = typeof ja

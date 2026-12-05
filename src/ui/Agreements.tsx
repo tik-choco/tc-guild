@@ -1,30 +1,44 @@
 import { useState } from 'preact/hooks'
+import { ClipboardCheck, Inbox, MessageCircle } from 'lucide-preact'
+import { createMemoryLlmConfigStore, networkProviderBaseUrl } from '@tik-choco/mistai/llm-config'
+import { LlmEnvironmentProvider, ModelPicker } from '@tik-choco/mistai/preact'
+import type { ModelRefV1 } from '@tik-choco/mistai/llm-config'
 import type { Messages } from '../i18n'
 import type { LocalRental } from '../lib/market'
 import type { Lang, ListedOffer } from '../lib/offers'
 import type { ProfileDirectory } from '../lib/profiles'
 import { Chat } from './Chat'
-import { CopyField, Heading } from './common'
+import { CopyField, EmptyState, Heading } from './common'
 import { OfferTerms } from './Offers'
 
 function TrialControls({ entry, t, lang }: { entry: LocalRental; t: Messages; lang: Lang }) {
+  const [store] = useState(() => createMemoryLlmConfigStore())
+  const [selected, setSelected] = useState<ModelRefV1 | undefined>(() => {
+    const model = entry.rental.offer.body.models[0]?.name
+    return model ? { providerId: 'agreement', model } : undefined
+  })
   const [modelId, setModelId] = useState<string>()
   const { roomId, rental } = entry
   if (!roomId) return <p class="muted">{t.roomWaiting}</p>
-  const models = rental.offer.body.models
+  const provider = {
+    id: 'agreement', label: 'AI Network', baseUrl: networkProviderBaseUrl(roomId), apiKey: '',
+    models: rental.offer.body.models.map(model => model.name),
+  }
   return <>
     <div class="room-bar">
       <CopyField label={t.roomId} value={roomId} t={t} />
       <form class="room-model" onSubmit={event => {
         event.preventDefault()
-        const model = String(new FormData(event.currentTarget).get('model') ?? '')
-        setModelId(model)
+        setModelId(selected?.model ?? '')
       }}>
-        <label>{t.modelName}<select name="model">
-          {models.map(model => <option key={model.name}>{model.name}</option>)}
-          <option value="">{t.noModels}</option>
-        </select></label>
-        <button type="submit" class="primary">{t.tryChat}</button>
+        <div class="trial-picker">
+          <span>{t.modelName}</span>
+          <LlmEnvironmentProvider store={store}>
+            <ModelPicker providers={[provider]} recent={[]} value={selected} onChange={setSelected}
+              label={t.modelName} clearLabel={t.noModels} />
+          </LlmEnvironmentProvider>
+        </div>
+        <button type="submit" class="primary"><MessageCircle size={16} aria-hidden="true" />{t.tryChat}</button>
       </form>
     </div>
     {modelId !== undefined && <Chat key={modelId} roomId={roomId} model={modelId} lang={lang} t={t} />}
@@ -81,6 +95,8 @@ export function Agreements({ incoming, entries, offers, hasRoom, profiles, busy,
           {!incoming && rental.status === 'formed' && <TrialControls entry={entry} t={t} lang={lang} />}
         </article>
       })}
-    </div> : <p class="empty">{entries.length ? t.noMatchingAgreements : incoming ? t.noInbox : t.noAgreements}</p>}
+    </div> : <EmptyState icon={incoming ? Inbox : ClipboardCheck} title={entries.length ? t.noMatchingAgreements : incoming ? t.noInbox : t.noAgreements}>
+      {!incoming && !entries.length && <a class="button" href="#/">{t.startBrowsing}</a>}
+    </EmptyState>}
   </>
 }
