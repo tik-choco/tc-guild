@@ -1,22 +1,30 @@
 import { useState } from 'preact/hooks'
 import type { Messages } from '../i18n'
 import type { ListedOffer, Offer, OfferInput } from '../lib/offers'
-import { offerKey, offerLimits } from '../lib/offers'
+import { offerLimits } from '../lib/offers'
 import { roomIdLimit } from '../lib/wire'
+import type { ProfileDirectory } from '../lib/profiles'
 import { Heading } from './common'
+import { ProfileAvatar } from './Profile'
 
 const arrow = <svg aria-hidden="true" viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6">
   <path d="M3 10h13m-5-5 5 5-5 5"/>
 </svg>
 
-export function Catalog({ offers, own, t }: { offers: ListedOffer[]; own: boolean; t: Messages }) {
+type Profiles = Pick<ProfileDirectory, 'find' | 'rootFor'>
+
+function providerName(offer: Offer, profiles: Profiles, t: Messages) {
+  return profiles.find(offer.providerDid)?.body.displayName || offer.providerName || t.noName
+}
+
+export function Catalog({ offers, own, profiles, t }: { offers: ListedOffer[]; own: boolean; profiles: Profiles; t: Messages }) {
   const [search, setSearch] = useState('')
   const [tag, setTag] = useState('')
-  const tags = [...new Set(offers.flatMap(record => record.payload.tags))].sort((a, b) => a.localeCompare(b))
+  const tags = [...new Set(offers.flatMap(record => record.body.tags))].sort((a, b) => a.localeCompare(b))
   const visibleTag = tags.includes(tag) ? tag : ''
   const query = search.trim().toLowerCase()
-  const filtered = offers.filter(({ payload: offer }) => {
-    const index = [offer.title, offer.description, offer.providerName, ...offer.tags, ...offer.models.flatMap(model => [model.name, model.description])]
+  const filtered = offers.filter(({ body: offer }) => {
+    const index = [offer.title, offer.description, providerName(offer, profiles, t), ...offer.tags, ...offer.models.flatMap(model => [model.name, model.description])]
     return (!visibleTag || offer.tags.includes(visibleTag)) && index.some(text => text.toLowerCase().includes(query))
   })
   return <>
@@ -38,9 +46,10 @@ export function Catalog({ offers, own, t }: { offers: ListedOffer[]; own: boolea
       </div>}
     </div>}
     {filtered.length ? <ul class="offer-list">
-      {filtered.map(({ payload: offer }) => <li key={offerKey(offer)}>
-        <a class="offer-row" href={'#/offer/' + offerKey(offer)}>
-          <span class="row-title">{offer.title}<small>{offer.models.map(model => model.name).join(' · ')}</small></span>
+      {filtered.map(({ body: offer, recordId }) => <li key={recordId}>
+        <a class="offer-row" href={'#/offer/' + recordId}>
+          <span class="row-title">{offer.title}<small>{offer.models.map(model => model.name).join(' · ')}</small>
+            <small>{providerName(offer, profiles, t)}</small></span>
           <span class="row-terms">{offer.terms.durationDays}{t.days} · {offer.terms.dailyLimit}{t.perDay}</span>
           <span class="row-arrow">{arrow}</span>
         </a>
@@ -65,20 +74,28 @@ export function OfferTerms({ offer, t }: { offer: Offer; t: Messages }) {
   </div>
 }
 
-export function OfferDetail({ record, owner, pending, busy, t, request, remove }: {
-  record: ListedOffer; owner: boolean; pending: boolean; busy: boolean; t: Messages; request(): void; remove(): void
+export function OfferDetail({ record, owner, pending, busy, profiles, t, request, remove }: {
+  record: ListedOffer; owner: boolean; pending: boolean; busy: boolean; profiles: Profiles; t: Messages; request(): void; remove(): void
 }) {
-  const offer = record.payload
+  const offer = record.body
+  const profile = profiles.find(offer.providerDid)
+  const root = profiles.rootFor(offer.providerDid)
   return <>
     <a class="back" href="#/">{t.back}</a>
     <Heading title={offer.title}><p class="preline">{offer.description}</p></Heading>
     {offer.tags.length > 0 && <ul class="tags">{offer.tags.map(tag => <li key={tag}>{tag}</li>)}</ul>}
     <div class="panel detail">
-      <p class="party"><strong>{t.provider}</strong> {offer.providerName || t.noName} <code>{offer.providerDid}</code></p>
+      <div class="provider-profile">
+        <ProfileAvatar profile={profile?.body} name={offer.providerName} />
+        <div>
+          <p class="party"><strong>{t.provider}</strong> {providerName(offer, profiles, t)} <code>{offer.providerDid}</code></p>
+          {root && <p class="muted">{t.verifiedPerson} <code>{root}</code></p>}
+        </div>
+      </div>
       <OfferTerms offer={offer} t={t} />
       <div class="actions">
         {owner ? <>
-          <a class="button primary" href={'#/edit/' + offerKey(offer)}>{t.edit}</a>
+          <a class="button primary" href={'#/edit/' + record.recordId}>{t.edit}</a>
           <button type="button" disabled={busy} onClick={() => { if (window.confirm(t.confirmRemove)) remove() }}>{t.remove}</button>
         </> : <>
           <button type="button" class="primary" disabled={busy || pending} onClick={request}>{pending ? t.pending : t.request}</button>

@@ -1,11 +1,12 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { ChatMessage } from '@tik-choco/mistai'
 import type { Messages } from '../i18n'
 import type { Lang } from '../lib/offers'
+import { createTrialChat } from '../lib/ai'
 
-export type Trial = { url: string; model: string }
-
-export function Chat({ trial, lang, t }: { trial: Trial; lang: Lang; t: Messages }) {
+export function Chat({ roomId, model, lang, t }: { roomId: string; model: string; lang: Lang; t: Messages }) {
+  const [trial] = useState(() => createTrialChat(roomId))
+  useEffect(() => trial.close, [trial])
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [prompt, setPrompt] = useState('')
   const [pending, setPending] = useState('')
@@ -19,8 +20,7 @@ export function Chat({ trial, lang, t }: { trial: Trial; lang: Lang; t: Messages
     setAnswer('')
     setError('')
     try {
-      const { tryChat } = await import('../lib/ai')
-      const content = await tryChat(trial.url, trial.model, next, lang, full => setAnswer(full))
+      const content = await trial.request(model, next, lang, setAnswer)
       setMessages([...next, { role: 'assistant', content }])
     } catch (err) {
       setError(err instanceof Error ? err.message : t.error)
@@ -33,7 +33,6 @@ export function Chat({ trial, lang, t }: { trial: Trial; lang: Lang; t: Messages
 
   return <section class="chat" aria-label={t.tryTitle}>
     <h3>{t.tryTitle}</h3>
-    <code>{trial.url}</code>
     {(messages.length > 0 || pending) && <ol class="conversation" aria-label={t.conversation} aria-live="polite">
       {messages.map(({ role, content }, i) => <li key={i}><strong>{role === 'user' ? t.consumer : t.reply}</strong><p class="preline">{content}</p></li>)}
       {pending && <>

@@ -1,26 +1,24 @@
 import { useState } from 'preact/hooks'
 import type { Messages } from '../i18n'
 import type { LocalRental } from '../lib/market'
-import { offerKey } from '../lib/offers'
 import type { Lang, ListedOffer } from '../lib/offers'
+import type { ProfileDirectory } from '../lib/profiles'
 import { Chat } from './Chat'
-import type { Trial } from './Chat'
 import { CopyField, Heading } from './common'
 import { OfferTerms } from './Offers'
 
 function TrialControls({ entry, t, lang }: { entry: LocalRental; t: Messages; lang: Lang }) {
-  const [trial, setTrial] = useState<Trial>()
+  const [modelId, setModelId] = useState<string>()
   const { roomId, rental } = entry
   if (!roomId) return <p class="muted">{t.roomWaiting}</p>
-  const url = 'mist-network://' + roomId
-  const models = rental.offer.payload.models
+  const models = rental.offer.body.models
   return <>
     <div class="room-bar">
       <CopyField label={t.roomId} value={roomId} t={t} />
       <form class="room-model" onSubmit={event => {
         event.preventDefault()
         const model = String(new FormData(event.currentTarget).get('model') ?? '')
-        setTrial({ url, model })
+        setModelId(model)
       }}>
         <label>{t.modelName}<select name="model">
           {models.map(model => <option key={model.name}>{model.name}</option>)}
@@ -29,12 +27,13 @@ function TrialControls({ entry, t, lang }: { entry: LocalRental; t: Messages; la
         <button type="submit" class="primary">{t.tryChat}</button>
       </form>
     </div>
-    {trial && <Chat key={trial.url + '/' + trial.model} trial={trial} lang={lang} t={t} />}
+    {modelId !== undefined && <Chat key={modelId} roomId={roomId} model={modelId} lang={lang} t={t} />}
   </>
 }
 
-export function Agreements({ incoming, entries, offers, hasRoom, busy, lang, t, decide }: {
+export function Agreements({ incoming, entries, offers, hasRoom, profiles, busy, lang, t, decide }: {
   incoming: boolean; entries: LocalRental[]; offers: ListedOffer[]; hasRoom(key: string): boolean
+  profiles: Pick<ProfileDirectory, 'rootFor'>
   busy: boolean; lang: Lang; t: Messages; decide(id: string, choice: 'accept' | 'reject'): void
 }) {
   const [filter, setFilter] = useState('')
@@ -49,15 +48,18 @@ export function Agreements({ incoming, entries, offers, hasRoom, busy, lang, t, 
     {visible.length ? <div class="agreement-list">
       {visible.map(entry => {
         const { rental } = entry
-        const offer = rental.offer.payload
-        const key = offerKey(offer)
-        const current = offers.some(record => offerKey(record.payload) === key)
+        const offer = rental.offer.body
+        const key = rental.offer.recordId
+        const current = offers.some(record => record.recordId === key)
         const configured = hasRoom(key)
+        const otherParty = incoming ? rental.context.consumer : rental.context.provider
+        const root = profiles.rootFor(otherParty)
         return <article class={'panel agreement ' + rental.status} key={rental.context.id}>
           <span class="state">{t[rental.status]}</span>
           <h2>{offer.title}</h2>
           <dl class="metadata">
-            <div><dt>{incoming ? t.consumer : t.provider}</dt><dd><code>{incoming ? rental.context.consumer : rental.context.provider}</code></dd></div>
+            <div><dt>{incoming ? t.consumer : t.provider}</dt><dd><code>{otherParty}</code></dd></div>
+            {root && <div><dt>{t.verifiedPerson}</dt><dd><code>{root}</code></dd></div>}
             <div><dt>{t.agreementId}</dt><dd><code>{rental.context.id}</code></dd></div>
           </dl>
           <section class="agreement-terms" aria-label={t.snapshot}>

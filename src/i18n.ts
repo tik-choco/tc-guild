@@ -21,17 +21,22 @@ const ja = {
   generating: '応答待ち…', conversation: '会話', reply: 'AI', error: '操作を完了できませんでした。',
   language: '言語', theme: 'テーマ', system: '端末設定に合わせる', light: 'ライト', dark: 'ダーク',
   aiConnection: 'AI 接続', aiHelp: '契約から試す場合は、契約の Room ID と選んだモデルを使います。',
-  aiUrl: '接続先', optionalModel: 'モデル ID（空欄で既定）', openTrial: '接続して試す',
-  aiConfigHelp: '既に知っている AI Network ルームへの接続設定です。設定は端末に保存されます。',
-  displayName: '表示名', identityHelp: 'DID はこのブラウザに保存されています。表示名は出品を公開・編集するときに記録されます。',
+  displayName: '表示名', identityHelp: 'この DID は同一オリジンの対応アプリと共有し、出品と契約の署名に使います。',
+  profileImage: 'プロフィール画像', clearProfileImage: '画像を削除する', invalidProfile: '表示名は有効な文字で64文字以内にしてください。',
+  profileStorage: '共有プロフィールを保存できませんでした。',
+  mistlPairing: 'mistl ペアリング', pairingHelp: 'mistl key pair で発行したコードを入力すると、root DID を確認済み本人として表示できます。',
+  verifiedPerson: '確認済み本人', pairingExpiry: '委譲の有効期限', unlinkPairing: 'ペアリングを解除',
+  pairingCode: 'ペアリングコード', pair: 'ペアリング', pairingCodeInvalid: 'ペアリングコードを確認してください。',
+  pairingTimeout: 'ペアリングがタイムアウトしました。', pairingFailed: 'ペアリングできませんでした。',
+  pairingStorage: '共有ストレージのペアリング情報を更新できませんでした。',
   saved: '保存しました。', copy: 'コピー', copied: 'コピーしました。',
   joining: 'P2P 接続中', joined: 'P2P 接続済み', offline: 'P2P オフライン', peers: 'ピア',
   loading: '読み込み中…', invalidRoom: 'Room ID は制御文字を含まない 256 文字以内で入力してください。',
-  invalidAiUrl: '接続先を mist-network://<roomId> 形式で入力してください。', missingRoom: '承認するには出品の Room ID が必要です。',
+  missingRoom: '承認するには出品の Room ID が必要です。',
   invalidOffer: 'タイトル・説明・モデル・条件を確認してください。モデル名は重複できません。',
   notOwner: 'この出品は提供者のみが変更できます。', invalidRental: '契約の署名または条件を確認できませんでした。',
   alreadyPending: 'この出品にはすでに承認待ちの申込みがあります。', offerChanged: '出品が更新されました。最新の条件を確認してください。',
-  identityInvalid: '保存済みの DID を読み込めませんでした。', noModels: '提供者の既定モデル',
+  noModels: '提供者の既定モデル',
 }
 
 const en: typeof ja = {
@@ -55,17 +60,22 @@ const en: typeof ja = {
   generating: 'Waiting for a reply…', conversation: 'Conversation', reply: 'AI', error: 'The action could not be completed.',
   language: 'Language', theme: 'Theme', system: 'Follow device', light: 'Light', dark: 'Dark',
   aiConnection: 'AI connection', aiHelp: 'When you try a model from an agreement, the chat uses that agreement’s Room ID and the selected model.',
-  aiUrl: 'Connection URL', optionalModel: 'Model ID (optional)', openTrial: 'Connect and try',
-  aiConfigHelp: 'Use a room you already know. These settings are stored on this device.',
-  displayName: 'Display name', identityHelp: 'Your DID is stored in this browser. Your display name is recorded when you publish or edit an offer.',
+  displayName: 'Display name', identityHelp: 'Compatible apps on this origin share the DID you use to sign offers and agreements.',
+  profileImage: 'Profile photo', clearProfileImage: 'Remove photo', invalidProfile: 'Enter a valid display name of up to 64 characters.',
+  profileStorage: 'The shared profile could not be saved.',
+  mistlPairing: 'mistl pairing', pairingHelp: 'Enter the code from mistl key pair to show your root DID as a verified identity.',
+  verifiedPerson: 'Verified identity', pairingExpiry: 'Delegation expires', unlinkPairing: 'Unlink mistl',
+  pairingCode: 'Pairing code', pair: 'Pair', pairingCodeInvalid: 'Check the pairing code.',
+  pairingTimeout: 'Pairing timed out.', pairingFailed: 'Pairing failed.',
+  pairingStorage: 'The pairing information could not be updated in shared storage.',
   saved: 'Saved.', copy: 'Copy', copied: 'Copied.',
   joining: 'Connecting to P2P', joined: 'P2P connected', offline: 'P2P offline', peers: 'peers',
   loading: 'Loading…', invalidRoom: 'Enter a Room ID of up to 256 characters without control characters.',
-  invalidAiUrl: 'Enter a connection URL in the form mist-network://<roomId>.', missingRoom: 'Set the offer’s Room ID before approving.',
+  missingRoom: 'Set the offer’s Room ID before approving.',
   invalidOffer: 'Check the title, description, models, and terms. Model names must be unique.',
   notOwner: 'Only the provider can change this offer.', invalidRental: 'The agreement signatures or terms could not be verified.',
   alreadyPending: 'You already have a pending request for this offer.', offerChanged: 'The offer has changed. Review the latest terms.',
-  identityInvalid: 'The stored DID could not be loaded.', noModels: 'Provider default model',
+  noModels: 'Provider default model',
 }
 
 export type Messages = typeof ja
@@ -74,6 +84,6 @@ export const messages: Record<Lang, Messages> = { ja, en }
 export function errorText(t: Messages, error: unknown) {
   const code = error instanceof Error ? error.message : ''
   const known = ['invalidOffer', 'notOwner', 'offerChanged', 'offerUnavailable', 'invalidRental', 'alreadyPending',
-    'missingRoom', 'invalidRoom', 'invalidAiUrl', 'identityInvalid']
+    'missingRoom', 'invalidRoom', 'invalidProfile', 'profileStorage', 'pairingCodeInvalid', 'pairingTimeout', 'pairingFailed', 'pairingStorage']
   return known.includes(code) ? t[code as keyof Messages] : t.error
 }
