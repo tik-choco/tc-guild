@@ -53,14 +53,16 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
     queue = next.then(() => {}, () => {})
     return next
   }
-  function notify() {
-    changed({
+  function snapshot(): View {
+    return {
       offers: [...offers.values()].map(entry => entry.record).filter(listed)
         .sort((a, b) => b.ts - a.ts),
       rentals: [...rentals.values()].sort((a, b) => b.rental.bundle.proposal.createdAt.localeCompare(a.rental.bundle.proposal.createdAt)),
       network: status,
-    })
+    }
   }
+
+  const notify = () => changed(snapshot())
 
   function storeOffer(record: OfferRecord, roomId?: string) {
     const key = record.recordId
@@ -139,14 +141,20 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
   })
 
   return {
+    snapshot,
     getRoom: (key: string) => offers.get(key)?.roomId ?? '',
-    save(input: OfferInput, displayName: string, roomId: string, key?: string) {
+    save(input: OfferInput, displayName: string, roomId: string | undefined, key?: string,
+      { expectedRevision, signal }: { expectedRevision?: number; signal?: AbortSignal } = {}) {
       return apply(async () => {
-        const current = key === undefined ? undefined : offers.get(key)?.record
+        signal?.throwIfAborted()
+        const current = key === undefined ? undefined : offers.get(key)
         if (key !== undefined && !current) throw new Error('offerUnavailable')
+        if (expectedRevision !== undefined && current?.record.rev !== expectedRevision) throw new Error('offerChanged')
         if (roomId && !roomIdValid(roomId)) throw new Error('invalidRoom')
-        const record = await writeOffer(signer, input, displayName, current)
-        storeOffer(record, roomId || undefined)
+        const record = await writeOffer(signer, input, displayName, current?.record)
+        signal?.throwIfAborted()
+        // An omitted Room ID leaves the local value intact. The editor can clear it explicitly.
+        storeOffer(record, roomId === undefined ? current?.roomId : roomId || undefined)
         network.publish(record)
         return record.recordId
       })
@@ -173,13 +181,15 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
         syncPrivate(rental.context.provider)
       })
     },
-    decide(id: string, choice: 'accept' | 'reject') {
+    decide(id: string, choice: 'accept' | 'reject', signal?: AbortSignal) {
       return apply(async () => {
+        signal?.throwIfAborted()
         const previous = rentals.get(id)?.rental
         if (!previous) throw new Error('invalidRental')
         const roomId = choice === 'accept' ? offers.get(previous.offer.recordId)?.roomId : undefined
         if (choice === 'accept' && !roomId) throw new Error('missingRoom')
         const rental = await decideRental(previous, choice, signer)
+        signal?.throwIfAborted()
         storeRental(rental, roomId)
         syncPrivate(rental.context.consumer)
       })

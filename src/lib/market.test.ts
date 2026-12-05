@@ -124,8 +124,10 @@ it('retries an offline request, then delivers the room only to the contracting c
   const stale = consumer.view().offers[0]
   await expect(observer.market.save(input, '', '', key)).rejects.toThrow('notOwner')
   await expect(observer.market.remove(key)).rejects.toThrow('notOwner')
-  await first.market.save({ ...input, title: 'Updated Network QA' }, 'test provider', room, key)
+  await first.market.save({ ...input, title: 'Updated Network QA' }, 'test provider', undefined, key, { expectedRevision: stale.rev })
+  expect(first.market.getRoom(key)).toBe(room)
   await vi.waitFor(() => expect(consumer.view().offers[0]?.body.title).toBe('Updated Network QA'))
+  await expect(first.market.save(input, 'test provider', undefined, key, { expectedRevision: stale.rev })).rejects.toThrow('offerChanged')
   await expect(consumer.market.request(stale)).rejects.toThrow('offerChanged')
   first.close()
   await consumer.market.request(consumer.view().offers[0])

@@ -24,6 +24,9 @@ export function createTrialChat(roomId: string) {
     createNode, nodeId: currentNodeId(), providerWaitTimeoutMs: 30_000, requestTimeoutMs: 120_000,
   })
   return {
+    status: () => client.status,
+    subscribe: (listener: Parameters<ConsumerClient['onStatusChange']>[0]) => client.onStatusChange(listener),
+    connect: () => client.connect(roomId),
     async request(model: string, messages: ChatMessage[], lang: Lang, onDelta: (full: string) => void) {
       try {
         return await client.requestChat(roomId, messages, { model: model || undefined, onDelta: (_delta, full) => onDelta(full) })

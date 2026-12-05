@@ -23,6 +23,13 @@ const offerKey = (offer: OfferVersion) => offer.providerDid + '/' + offer.id
 
 export const listed = (record: OfferRecord): record is ListedOffer => record.op === 'put'
 
+export function matchesOffer(offer: Offer, query: string, tag: string, providerName = offer.providerName) {
+  if (tag && !offer.tags.includes(tag)) return false
+  const index = [offer.title, offer.description, providerName, ...offer.tags,
+    ...offer.models.flatMap(model => [model.name, model.description])]
+  return index.some(text => text.toLowerCase().includes(query))
+}
+
 const text = (value: unknown, limit: number, nonempty = true): value is string =>
   typeof value === 'string' && value.length <= limit && (!nonempty || value.trim().length > 0)
 

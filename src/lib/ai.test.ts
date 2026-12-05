@@ -46,12 +46,18 @@ it('runs a trial with discovered models without reading or writing the shared co
   configureAiSettings()
   const shared = getRoomConsumers()
   const trial = createTrialChat(room)
+  const status = vi.fn()
+  const unsubscribe = trial.subscribe(status)
   try {
+    await trial.connect()
+    await vi.waitFor(() => expect(trial.status()).toMatchObject({ phase: 'connected', models: ['trial-model'] }))
+    expect(status).toHaveBeenCalledWith(expect.objectContaining({ phase: 'connected' }))
     await expect(trial.request('trial-model', [{ role: 'user', content: 'Hello' }], 'en', vi.fn())).resolves.toBe('Trial response')
     expect(storage.getItem).not.toHaveBeenCalled()
     expect(storage.setItem).not.toHaveBeenCalled()
     expect(getRoomConsumers()).toBe(shared)
   } finally {
+    unsubscribe()
     trial.close()
   }
   expect(transport.left).toHaveBeenCalledOnce()
