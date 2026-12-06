@@ -59,6 +59,8 @@ describe('agreement and mistai chat', () => {
     await seller.getByTestId('offer-profile-save').click()
     await seller.locator('input[name=title]').fill('E2E offer')
     await seller.locator('textarea[name=description]').fill('Mock model for end-to-end tests')
+    // Without an AI connection, the model ID and Room ID are entered by hand.
+    await seller.getByTestId('offer-manual-entry').click()
     await seller.locator('input[name=model-name-0]').fill(model)
     await seller.locator('input[name=room]').fill(room)
     await seller.getByTestId('offer-save').click()

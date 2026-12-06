@@ -12,6 +12,14 @@ TC Guild is a peer-to-peer marketplace for AI Networks. Phase 1 covers publishin
 - `src/lib/agent-tools` exposes Guild’s market operations through mistlib-mcp on the mistseed node. It projects tool results from the market without private Room IDs, signed agreement bundles or shared credentials.
 - The app declares its integrations in `tc-app-manifest:tc-guild`. The PWA opens under the configured deployment base.
 
+## Publishing an offer
+
+1. In Settings → AI connection, add an API or AI Network connection that can use the models you want to offer. Connections are shared with apps on the same site (origin); connections set up in apps on other sites don’t carry over.
+2. Open **New offer**, fill in the title, description, and terms, choose models from the list, and save. Choosing a model from a room you already serve fills in the Room ID automatically. For a model you don’t serve yet, use **Offer this model on AI Network** and confirm to start hosting it while the tab stays open.
+3. If you have no connection, or you already serve the model elsewhere (for example with mistl), open **Enter a model ID and Room ID manually** and type them in.
+
+If you leave the form to set up an AI connection, **Back to your offer** returns to what you entered. Unsaved input, including the Room ID, stays in this tab’s memory only and is cleared once the offer is saved.
+
 ## MCP Gateway
 
 Turn on MCP in Settings → MCP. Start the mistl daemon with `mistl daemon start` and enable its external network with `mistl network on` if needed. Run `mistl mcp pair`, enter the one-time code in Guild, and approve the origin and the `tc-guild` tool catalog in the CLI.

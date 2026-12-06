@@ -1,5 +1,5 @@
 import { createModelCatalog, resolveSharedTargets } from '@tik-choco/mistai'
-import type { ModelListFetcher } from '@tik-choco/mistai'
+import type { ModelFetchStatus, ModelListFetcher } from '@tik-choco/mistai'
 import {
   createMemoryLlmConfigStore, createRoomProvider, localStorageLlmConfigStore, migrateSharedLlmConfig,
   providerKind, roomIdFromBaseUrl,
@@ -39,6 +39,45 @@ export function offerModelSources(config: SharedLlmConfigV1, roomProvide: RoomPr
     const room = id ? { id, providerId: provider.id, shared } : undefined
     return { id: provider.id, label: provider.label, models: [...new Set(models)], room }
   })
+}
+
+/** Whether this tab serves the connection's Room, so its models come from the share list instead of a fetch. */
+export function isHostedRoom(provider: Pick<LlmProviderV1, 'id' | 'baseUrl'>, roomProvide: RoomProvide) {
+  return providerKind(provider) === 'room' && !!roomProvide[provider.id]?.enabled
+}
+
+/** Connections whose model list the offer form fetches when it opens. */
+export function connectionsToFetch(config: SharedLlmConfigV1, roomProvide: RoomProvide) {
+  return config.providers.filter(provider => isModelConnection(provider) && !isHostedRoom(provider, roomProvide) && !provider.models?.length)
+}
+
+export type OfferModelState = 'none' | 'loading' | 'failed' | 'empty' | 'ready'
+
+/**
+ * How the offer form can fill in models: from a list (`ready`) or only by hand. A connection that the form is
+ * about to fetch counts as loading, so the manual fields do not appear for a moment before the list.
+ */
+export function offerModelState(config: SharedLlmConfigV1, roomProvide: RoomProvide, sources: ModelSource[],
+  status: (provider: LlmProviderV1) => ModelFetchStatus | undefined): OfferModelState {
+  const connections = config.providers.filter(isModelConnection)
+  if (!connections.length) return 'none'
+  if (sources.some(source => source.models.length)) return 'ready'
+  const pending = new Set(connectionsToFetch(config, roomProvide))
+  if (connections.some(provider => status(provider)?.phase === 'fetching' || (!status(provider) && pending.has(provider)))) return 'loading'
+  return connections.some(provider => status(provider)?.phase === 'error') ? 'failed' : 'empty'
+}
+
+/** The Room ID an offer is saved with: the selected models' Room when picking from a list, otherwise the typed one. */
+export function offerRoom(sources: ModelSource[], models: ModelSelection[], manualRoom: string, picking: boolean) {
+  if (!picking) return { roomId: manualRoom, matched: undefined, unassigned: false }
+  const matched = roomForOfferModels(sources, models, manualRoom)
+  return { roomId: matched?.id ?? '', matched, unassigned: models.some(model => model.ref) && !matched }
+}
+
+/** Rows that are not one of the listed models, which must be chosen again from the list before saving. */
+export function unlistedModels(sources: ModelSource[], models: ModelSelection[]) {
+  return models.flatMap(({ name, ref }, index) => name.trim() && !(ref && sources.some(source =>
+    source.id === ref.providerId && source.models.includes(name))) ? [index] : [])
 }
 
 export function roomForOfferModels(sources: ModelSource[], models: ModelSelection[], preferred: string) {

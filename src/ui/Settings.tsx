@@ -3,7 +3,7 @@ import type { ModelRefV1, SharedLlmConfigV1 } from '@tik-choco/mistai/llm-config
 import { LlmSettings, useRoomProviders } from '@tik-choco/mistai/preact'
 import type { LlmSettingsLocalAdapter } from '@tik-choco/mistai/preact'
 import '@tik-choco/mistai/ui.css'
-import { AudioLines, Settings2, Sparkles, Terminal } from 'lucide-preact'
+import { ArrowLeft, AudioLines, Settings2, Sparkles, Terminal } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { storagePrefix } from '../crypto/identity'
@@ -46,11 +46,15 @@ export function useDarkTheme(theme: Settings['theme']) {
   return theme === 'system' ? systemDark : theme === 'dark'
 }
 
-export function Preferences({ current, tab, t, update, showGuide, mcp }: {
+export function Preferences({ current, tab, t, update, showGuide, mcp, returnTo }: {
   current: Settings; tab: SettingsTab; t: Messages; update(next: Settings): boolean; showGuide(): void; mcp: ComponentChildren
+  /** The offer form settings was opened from. */
+  returnTo?: string
 }) {
   return <>
-    <Heading title={t.settings} />
+    <Heading title={t.settings}>
+      {returnTo && <a href={returnTo} class="button primary" data-testid="back-to-offer"><ArrowLeft size={16} aria-hidden="true" />{t.backToOffer}</a>}
+    </Heading>
     <nav class="settings-tabs" aria-label={t.settings}>
       <a href="#/settings" class="button" aria-current={tab === 'general' ? 'page' : undefined}><Settings2 size={16} aria-hidden="true" />{t.general}</a>
       <a href="#/settings/ai" class="button" aria-current={tab === 'ai' ? 'page' : undefined}><AudioLines size={16} aria-hidden="true" />{t.aiSettings}</a>

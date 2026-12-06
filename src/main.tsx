@@ -24,6 +24,7 @@ import { AppHeader } from './ui/AppHeader'
 import { Heading, Toast } from './ui/common'
 import { McpConfirmation, McpSettings } from './ui/McpSettings'
 import { useHashRoute } from './ui/navigation'
+import { offerDraftKey } from './ui/offerDraft'
 import { OfferForm } from './ui/OfferForm'
 import { Catalog, OfferDetail, SampleOffer } from './ui/Offers'
 import { markOnboardingDone, Onboarding, shouldShowOnboarding } from './ui/Onboarding'
@@ -37,7 +38,7 @@ type View = Parameters<Parameters<typeof openMarket>[1]>[0]
 type Notice = AgreementNotice | 'offerSaved'
 
 function App() {
-  const route = useHashRoute()
+  const { route, returnTo } = useHashRoute()
   const [settings, setSettings] = useState(getSettings)
   const [market, setMarket] = useState<Market>()
   const [view, setView] = useState<View>()
@@ -155,7 +156,7 @@ function App() {
 
   let content: ComponentChildren
   if (route.page === 'sample') content = <SampleOffer t={t} />
-  else if (route.page === 'settings') content = <Preferences current={settings} tab={route.tab} t={t} update={update}
+  else if (route.page === 'settings') content = <Preferences current={settings} tab={route.tab} t={t} update={update} returnTo={returnTo}
     showGuide={() => setOnboarding(true)} mcp={<McpSettings current={settings} update={update} runtime={agentTools} tools={tools} />} />
   else if (bootFailure) content = <p class="error" role="alert">{errorText(t, bootFailure.error)}</p>
   else if (!market || !view || !profiles) content = <p role="status">{t.loading}</p>
@@ -164,8 +165,8 @@ function App() {
       network={view.network} profiles={profiles} t={t} />
   } else if (route.page === 'new' || (route.page === 'edit' && offer?.fromId === did)) {
     const key = route.page === 'edit' ? route.key : undefined
-    content = <OfferForm key={key ?? 'new'} offer={offer?.body} room={key ? market.getRoom(key) : ''} language={settings.lang}
-      did={did} profiles={profiles} ai={ai} t={t} save={async (input, room, displayName) => {
+    content = <OfferForm key={key ?? 'new'} offer={offer?.body} version={offer?.signature} room={key ? market.getRoom(key) : ''}
+      language={settings.lang} draftKey={offerDraftKey(key)} did={did} profiles={profiles} ai={ai} t={t} save={async (input, room, displayName) => {
         location.hash = '/offer/' + await market.save(input, displayName, room, key)
         notify('offerSaved')
       }} />
