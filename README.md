@@ -27,3 +27,5 @@ Write and destructive tools are disabled by default. Enable **Publish write tool
 Both parties need to be online for delivery. Anyone who knows the Room ID can connect directly. Durations and request limits are displayed terms. Billing, reputation, cross-device restoration, and Vault remain outside Phase 1.
 
 See the [Japanese README](README.ja.md) for setup, the two-profile walkthrough, verification, and deployment.
+
+The bundled web wrapper is built from the upstream `0.3.1-beta.7` source, which declares mistlib `0.8.0-beta.6` as its peer dependency. [Upstream release source](https://github.com/tik-choco-lab/mistlib-examples/tree/d93686de7c692aef7396d89d1913c014b87c25fa/wrappers/web)
