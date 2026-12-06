@@ -130,6 +130,36 @@ it('isolates contracting roles and excludes the private room and proof bundle fr
   }
 })
 
+it('filters by tag and agreement status and reports an unknown offer', async () => {
+  const { call } = await setup()
+  expect((await call('offer.list', { tag: 'image' })).result?.structuredContent).toMatchObject({
+    offers: [{ recordId: ownOffer.recordId }], nextCursor: null,
+  })
+  // Only the other offer is titled "Summarizer", and it lacks this tag.
+  expect((await call('offer.list', { query: 'summarizer', tag: 'image' })).result?.structuredContent)
+    .toEqual({ offers: [], nextCursor: null })
+  expect((await call('agreement.list', { status: 'pending' })).result?.structuredContent)
+    .toEqual({ agreements: [], nextCursor: null })
+  expect((await call('request.list', { status: 'formed' })).result?.structuredContent)
+    .toEqual({ requests: [], nextCursor: null })
+  expect((await call('offer.get', { recordId: 'missing' })).result).toMatchObject({
+    isError: true, content: [{ type: 'text', text: 'Offer not found.' }],
+  })
+})
+
+it('runs confirmed writes once each without returning the private room', async () => {
+  const { call, market, confirm } = await setup(true, vi.fn<(request: ConfirmRequest) => boolean>(() => true))
+  const created = await call('offer.create', input)
+  expect(created.result?.structuredContent).toEqual({ recordId: ownOffer.recordId })
+  expect(market.save).toHaveBeenCalledExactlyOnceWith(input, 'Current profile', undefined, undefined,
+    { signal: expect.any(AbortSignal) })
+  const approved = await call('request.approve', { id: incoming.context.id })
+  expect(approved.result?.structuredContent).toEqual({ id: incoming.context.id, status: 'formed' })
+  expect(market.decide).toHaveBeenCalledExactlyOnceWith(incoming.context.id, 'accept', expect.any(AbortSignal))
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(JSON.stringify([created, approved])).not.toContain(privateRoom)
+})
+
 it('requires confirmation each time writes are enabled and rejects a Room ID in input', async () => {
   const { rpc, call, market, confirm } = await setup(true)
   const result = await rpc('tools/list')

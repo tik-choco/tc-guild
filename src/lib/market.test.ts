@@ -147,6 +147,7 @@ it('retries an offline request, then delivers the room only to the contracting c
   await vi.waitFor(() => expect(provider.view().rentals[0]?.sent).toBe(true))
   expect(provider.view().rentals[0]).toMatchObject({ rental: { status: 'formed' }, roomId: room })
   expect(consumer.view().rentals[0]?.roomId).toBeUndefined()
+  await expect(consumer.market.decide(rental.context.id, 'accept')).rejects.toThrow('invalidRental')
   provider.close()
   const reconnected = await start(sell, providerStorage)
   await vi.waitFor(() => expect(consumer.view().rentals[0]).toMatchObject({ rental: { status: 'formed' }, roomId: room }))

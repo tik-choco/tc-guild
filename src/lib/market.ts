@@ -196,7 +196,8 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
       return apply(async () => {
         signal?.throwIfAborted()
         const previous = rentals.get(id)?.rental
-        if (!previous) throw new Error('invalidRental')
+        // Check eligibility first: a request this user cannot decide is not a missing Room ID.
+        if (!previous || previous.status !== 'pending' || previous.context.provider !== signer.did) throw new Error('invalidRental')
         const roomId = choice === 'accept' ? offers.get(previous.offer.recordId)?.roomId : undefined
         if (choice === 'accept' && !roomId) throw new Error('missingRoom')
         const rental = await decideRental(previous, choice, signer)
