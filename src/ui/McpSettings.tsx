@@ -1,10 +1,13 @@
 import { Switch } from '@tik-choco/mistai/preact'
 import { AlertTriangle, Terminal } from 'lucide-preact'
 import { useRef, useState } from 'preact/hooks'
+import { messages } from '../i18n'
 import type { PendingApproval, useAgentTools } from '../lib/agent-tools/provider'
+import { reviewTarget } from '../lib/agent-tools/review'
+import type { Review } from '../lib/agent-tools/review'
 import type { guildTools } from '../lib/agent-tools/tools'
 import type { Lang } from '../lib/offers'
-import type { Rental } from '../lib/rentals'
+import { AgreementConfirmation } from './AgreementConfirmation'
 import { Dialog } from './common'
 import type { Settings } from './Settings'
 
@@ -20,9 +23,10 @@ const translations = {
     failed: 'ペアリング情報を更新できませんでした。コードや CLI の状態を確認してください。',
     tools: '公開ツール', read: '読み取り', write: '書き込み', destructive: '高リスク', off: '無効',
     confirm: 'MCP 操作を確認', confirmHelp: 'エージェントが次の操作をリクエストしました。',
-    approveWarning: '契約に署名し、契約相手に Room ID を送ります。',
-    rejectWarning: '申込みを拒否して署名します。',
-    consumer: '利用者', arguments: '操作の内容', deny: '許可しない', allow: 'この操作を許可', close: '閉じる',
+    requestedBy: '要求元', gateway: 'ペアリング済みゲートウェイ',
+    unavailable: '契約条件または相手のプロフィールを読み込めません。内容が表示されるまで署名できません。',
+    changed: '確認中に内容が更新されました。署名するには、この依頼を閉じて、新しい依頼で条件を確認してください。',
+    arguments: '操作の内容', deny: '許可しない', allow: 'この操作を許可', close: '閉じる',
     titles: {
       'offer.list': '出品の検索・一覧', 'offer.get': '出品詳細', 'agreement.list': 'マイ契約', 'request.list': '受信した申込み',
       'offer.create': '出品の作成', 'offer.update': '出品の更新', 'request.approve': '申込みを承認', 'request.reject': '申込みを拒否',
@@ -39,9 +43,10 @@ const translations = {
     failed: 'Could not update the pairing. Check the code and the CLI status.',
     tools: 'Tools', read: 'Read', write: 'Write', destructive: 'High risk', off: 'Disabled',
     confirm: 'Review MCP operation', confirmHelp: 'An agent has requested the following operation.',
-    approveWarning: 'This signs the agreement and sends the Room ID to the contracting consumer.',
-    rejectWarning: 'This signs and sends a final rejection of the request.',
-    consumer: 'Consumer', arguments: 'Operation details', deny: 'Deny', allow: 'Allow this operation', close: 'Close',
+    requestedBy: 'Request source', gateway: 'Paired gateway',
+    unavailable: 'The agreement terms or the other party’s profile could not be loaded. Signing is unavailable until these details are shown.',
+    changed: 'The details changed while you were reviewing. Close this request and review a new one before signing.',
+    arguments: 'Operation details', deny: 'Deny', allow: 'Allow this operation', close: 'Close',
     titles: {
       'offer.list': 'Search and list offers', 'offer.get': 'Get offer details', 'agreement.list': 'My agreements', 'request.list': 'Incoming requests',
       'offer.create': 'Publish an offer', 'offer.update': 'Update an offer', 'request.approve': 'Approve a request', 'request.reject': 'Reject a request',
@@ -132,36 +137,64 @@ export function McpSettings({ current, update, runtime, tools }: {
   </section>
 }
 
-export function McpConfirmation({ approval, lang, rental }: { approval?: PendingApproval; lang: Lang; rental?: Rental }) {
+type ApprovalView = { approval: PendingApproval; review?: Review; changed: boolean }
+
+/**
+ * Asks the person to confirm an operation an agent requested. Signing a contract decision reuses the manual
+ * confirmation (terms and the other party's profile); if those cannot be read, there is no allow button.
+ */
+export function McpConfirmation({ approval, review, lang }: {
+  approval?: PendingApproval; review?: Review; lang: Lang
+}) {
   const copy = translations[lang]
-  const last = useRef<{ request: PendingApproval['request']; target?: { title: string; consumer: string } }>()
-  if (approval) last.current = {
-    request: approval.request,
-    target: rental && { title: rental.offer.body.title, consumer: rental.context.consumer },
+  const t = messages[lang]
+  const last = useRef<ApprovalView>()
+  if (approval) {
+    const previous = last.current
+    const first = previous?.approval !== approval
+    last.current = {
+      approval, review,
+      changed: !first && (previous.changed || (!!previous.review && previous.review.fingerprint !== review?.fingerprint)),
+    }
   }
-  const request = last.current?.request
-  const target = last.current?.target
-  return <Dialog open={!!approval} title={copy.confirm} closeLabel={copy.close} onClose={() => approval?.finish(false)}>
+  const shown = last.current
+  const request = shown?.approval.request
+  const deny = () => approval?.finish(false)
+  const target = request && reviewTarget(request.name, request.arguments)
+  const details = request && <details open>
+    <summary>{copy.arguments}</summary>
+    <pre class="mcp-arguments" tabIndex={0}>{JSON.stringify(request.arguments, null, 2)}</pre>
+  </details>
+  const origin = request && <section class="mcp-origin" aria-label={copy.requestedBy}>
+    <p><strong>{copy.requestedBy}</strong> {copy.gateway} <code>{shown.approval.gateway}</code></p>
+    {shown.changed && <p class="error" role="alert">{copy.changed}</p>}
+  </section>
+
+  if (target && shown?.review) {
+    const current = shown.review
+    const missingRoom = target.choice === 'accept' && !current.roomReady
+    const disabled = missingRoom || shown.changed
+    return <AgreementConfirmation open={!!approval} kind={target.choice} offer={current.offer} did={current.consumer}
+      profiles={current.profiles} t={t} showFullDid
+      context={<>{origin}{missingRoom && <p class="error" role="alert">{t.missingRoom}</p>}</>}
+      disabled={disabled} close={deny} confirm={() => {
+        if (!disabled) approval?.finish(true, current.fingerprint)
+      }} />
+  }
+  return <Dialog open={!!approval} title={copy.confirm} closeLabel={copy.close} onClose={deny}>
     {request && <>
       <div class="ob-body">
         <h2 class="ob-step-head"><AlertTriangle size={21} aria-hidden="true" />{copy.confirm}</h2>
         <p>{copy.confirmHelp}</p>
+        {origin}
         <strong>{title(lang, request.name, request.definition.title)}</strong>
-        {request.name === 'request.approve' && <p>{copy.approveWarning}</p>}
-        {request.name === 'request.reject' && <p>{copy.rejectWarning}</p>}
-        {target && <div>
-          <strong>{target.title}</strong>
-          <p>{copy.consumer} <code>{target.consumer}</code></p>
-        </div>}
-        <details open>
-          <summary>{copy.arguments}</summary>
-          <pre class="mcp-arguments" tabIndex={0}>{JSON.stringify(request.arguments, null, 2)}</pre>
-        </details>
+        {target && <p class="error" role="alert">{copy.unavailable}</p>}
+        {details}
       </div>
       <footer class="ob-footer mcp-confirm-actions">
         <div class="actions">
-          <button type="button" onClick={() => approval?.finish(false)} autoFocus>{copy.deny}</button>
-          <button type="button" class="primary" onClick={() => approval?.finish(true)}>{copy.allow}</button>
+          <button type="button" onClick={deny} autoFocus>{copy.deny}</button>
+          {!target && <button type="button" class="primary" onClick={() => approval?.finish(true)}>{copy.allow}</button>}
         </div>
       </footer>
     </>}

@@ -139,6 +139,14 @@ it('retries an offline request, then delivers the room only to the contracting c
   await vi.waitFor(() => expect(provider.view().rentals[0]?.rental.status).toBe('pending'))
   await vi.waitFor(() => expect(consumer.view().rentals[0]?.sent).toBe(true))
   const [{ rental }] = provider.view().rentals
+  // A room edit already in the market queue must be applied before checking the agent's review.
+  const changeRoom = provider.market.save(input, 'test provider', 'replacement-room', key)
+  await expect(provider.market.decide(rental.context.id, 'accept', new AbortController().signal,
+    () => provider.market.getRoom(key) === room)).rejects.toThrow('notReviewed')
+  await changeRoom
+  expect(provider.view().rentals[0].rental.status).toBe('pending')
+  await provider.market.save(input, 'test provider', room, key)
+
   // Let the signed response through and drop the smaller room delivery until the provider restarts.
   link.blocked = frame => frame.from === provider.id && frame.to === consumer.id && frame.bytes.length < PEER_ENVELOPE_MAX_BYTES
     && (decodeFrame(frame.bytes) as { kind?: string })?.kind === 'packet'

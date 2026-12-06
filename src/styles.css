@@ -382,6 +382,8 @@ main.wrap { flex: 1; padding-block: var(--space-6) 2.5rem; }
 .mcp-tools .state { flex: none; margin: 0; }
 .mcp-arguments { max-height: 35dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-2); border-radius: var(--radius-s); padding: var(--space-3); }
 .ob-footer.mcp-confirm-actions { justify-content: flex-end; }
+.mcp-origin { display: grid; gap: var(--space-2); background: var(--surface-2); border-radius: var(--radius-s); padding: var(--space-3); overflow-wrap: anywhere; }
+.mcp-origin p { margin: 0; }
 .ob-footer.confirmation-actions { justify-content: flex-end; }
 .agreement-confirmation > h2 { padding-inline-end: 2rem; }
 

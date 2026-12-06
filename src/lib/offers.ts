@@ -56,6 +56,8 @@ function validOffer(value: unknown, op: 'put' | 'delete'): value is Offer | Offe
     && (lang === 'ja' || lang === 'en')
 }
 
+export const validListedOfferBody = (value: unknown): value is Offer => validOffer(value, 'put')
+
 export async function readOffer(raw: string | Uint8Array): Promise<OfferRecord | undefined> {
   if ((typeof raw === 'string' ? encoder.encode(raw).length : raw.length) > offerLimits.bytes) return
   const result = await verifyEnvelope(raw, { channel: 'record' })

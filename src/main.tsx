@@ -10,6 +10,8 @@ import { loadIdentity } from './crypto/identity'
 import { errorText, messages } from './i18n'
 import { configureAiSettings } from './lib/ai'
 import { useAgentTools } from './lib/agent-tools/provider'
+import { createApprovalGate, readReview, reviewTarget } from './lib/agent-tools/review'
+import type { Decision } from './lib/agent-tools/review'
 import { guildTools } from './lib/agent-tools/tools'
 import { appName, configureGuildNode } from './lib/mistClient'
 import { openProfiles } from './lib/profiles'
@@ -56,10 +58,16 @@ function App() {
   const badges = useAgreementActivity(did, view?.rentals, route.page === 'agreements', notify)
   const notice = notices[0]
   const dismissNotice = useCallback(() => setNotices(current => current.slice(1)), [])
+  // What an agent-requested signature would show right now, read from the live market rather than the last render.
+  const liveReview = useCallback((id: string, choice: Decision) =>
+    market && readReview(id, choice, market.snapshot().rentals, did, profiles, market.getRoom), [market, did, profiles])
+  const gate = useMemo(createApprovalGate, [])
   const tools = useMemo(() => market && profiles && guildTools({
     market, did, displayName: id => profiles.find(id)?.body.displayName ?? '',
-  }), [market, did, profiles])
-  const agentTools = useAgentTools(tools, settings.mcpEnabled, settings.mcpWrites)
+    authorize: (id, choice, signal) => gate.redeem(signal, liveReview(id, choice)?.fingerprint),
+  }), [market, did, profiles, gate, liveReview])
+  const agentTools = useAgentTools(tools, settings.mcpEnabled, settings.mcpWrites,
+    { gate, fingerprint: (id, choice) => liveReview(id, choice)?.fingerprint })
 
   useEffect(() => {
     let cancelled = false
@@ -138,8 +146,8 @@ function App() {
   const own = offers.filter(offer => offer.fromId === did)
   const rentals = view?.rentals ?? []
   const approval = agentTools.approval
-  const approvalRental = approval?.request.name.startsWith('request.') ? rentals.find(({ rental }) =>
-    rental.context.provider === did && rental.context.id === approval.request.arguments.id)?.rental : undefined
+  const approvalTarget = approval && reviewTarget(approval.request.name, approval.request.arguments)
+  const approvalReview = approvalTarget && liveReview(approvalTarget.id, approvalTarget.choice)
   const network = view?.network
   const offer = 'key' in route ? offers.find(record => record.recordId === route.key) : undefined
   const active = route.page === 'offer' || route.page === 'sample' ? 'browse'
@@ -187,7 +195,7 @@ function App() {
     {issue ? <Toast error text={errorText(t, issue.error)} closeLabel={t.close} close={() => setIssue(undefined)} />
       : notice && <Toast key={notice} text={t[notice]} closeLabel={t.close} close={dismissNotice} />}
     <Onboarding open={onboarding} t={t} close={() => { markOnboardingDone(); setOnboarding(false) }} />
-    <McpConfirmation approval={approval} lang={settings.lang} rental={approvalRental} />
+    <McpConfirmation approval={approval} review={approvalReview} lang={settings.lang} />
   </>
 }
 

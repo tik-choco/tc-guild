@@ -13,6 +13,8 @@ type Source = {
   market: Pick<Market, 'snapshot' | 'save' | 'decide'>
   did: string
   displayName(did: string): string
+  /** True only if the person reviewed exactly the terms and counterparty that are about to be signed. */
+  authorize(id: string, choice: 'accept' | 'reject', signal: AbortSignal): boolean
 }
 
 function schema(properties: JsonObject, required: string[] = []): JsonSchema {
@@ -77,6 +79,7 @@ const marketErrors: Record<string, string> = Object.assign(Object.create(null), 
   notOwner: 'Only the provider can update this offer.',
   missingRoom: 'Set the offer’s Room ID in TC Guild before approving this request.',
   invalidRental: 'This request is no longer pending or cannot be signed by this provider.',
+  notReviewed: 'The request changed after it was reviewed, or could not be reviewed. Ask again so the user can review it.',
 })
 
 function paginate<T>(items: T[], args: JsonObject, key: (item: T) => string) {
@@ -118,7 +121,7 @@ function offerInput(value: JsonObject) {
   }
 }
 
-export function guildTools({ market, did, displayName }: Source) {
+export function guildTools({ market, did, displayName, authorize }: Source) {
   function rentals(args: JsonObject, incoming: boolean) {
     const entries = market.snapshot().rentals.map(entry => entry.rental).filter(rental =>
       (incoming ? rental.context.provider : rental.context.consumer) === did
@@ -130,7 +133,7 @@ export function guildTools({ market, did, displayName }: Source) {
   function decision(choice: 'accept' | 'reject') {
     return async (args: JsonObject, signal: AbortSignal) => {
       const id = args.id as string
-      await market.decide(id, choice, signal)
+      await market.decide(id, choice, signal, () => authorize(id, choice, signal))
       return { id, status: choice === 'accept' ? 'formed' : 'rejected' }
     }
   }

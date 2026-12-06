@@ -192,13 +192,15 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
         syncPrivate(rental.context.provider)
       })
     },
-    decide(id: string, choice: 'accept' | 'reject', signal?: AbortSignal) {
+    decide(id: string, choice: 'accept' | 'reject', signal?: AbortSignal, reviewStillMatches?: () => boolean) {
       return apply(async () => {
         signal?.throwIfAborted()
         const previous = rentals.get(id)?.rental
         // Check eligibility first: a request this user cannot decide is not a missing Room ID.
         if (!previous || previous.status !== 'pending' || previous.context.provider !== signer.did) throw new Error('invalidRental')
         const roomId = choice === 'accept' ? offers.get(previous.offer.recordId)?.roomId : undefined
+        // Check at the head of the market queue, where the state being signed is known.
+        if (reviewStillMatches && !reviewStillMatches()) throw new Error('notReviewed')
         if (choice === 'accept' && !roomId) throw new Error('missingRoom')
         const rental = await decideRental(previous, choice, signer)
         signal?.throwIfAborted()

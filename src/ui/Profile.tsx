@@ -33,8 +33,8 @@ export function ProfileAvatar({ profile, name }: { profile?: ProfileBody; name?:
     style={profile?.color ? { backgroundColor: profile.color } : undefined}>{mark ? <span>{mark}</span> : <UserRound size={23} />}</span>
 }
 
-export function PartyProfile({ did, label, profiles, fallbackName, t }: {
-  did: string; label: string; profiles: Pick<ProfileDirectory, 'find' | 'rootFor'>; fallbackName?: string; t: Messages
+export function PartyProfile({ did, label, profiles, fallbackName, showFullDid, t }: {
+  did: string; label: string; profiles: Pick<ProfileDirectory, 'find' | 'rootFor'>; fallbackName?: string; showFullDid?: boolean; t: Messages
 }) {
   const profile = profiles.find(did)?.body
   const name = profile?.displayName || fallbackName
@@ -45,7 +45,7 @@ export function PartyProfile({ did, label, profiles, fallbackName, t }: {
       <div class="party-name"><strong>{name || t.noName}</strong>
         {profiles.rootFor(did) && <span class="verified"><BadgeCheck size={15} aria-hidden="true" />{t.verified}</span>}
       </div>
-      <div class="party-id"><code>{did.slice(0, 15)}…{did.slice(-6)}</code>
+      <div class="party-id"><code>{showFullDid ? did : did.slice(0, 15) + '…' + did.slice(-6)}</code>
         <CopyButton value={did} label="DID" t={t} compact />
       </div>
     </div>

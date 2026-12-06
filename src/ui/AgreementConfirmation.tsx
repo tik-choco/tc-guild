@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import type { Messages } from '../i18n'
 import type { Offer } from '../lib/offers'
 import type { ProfileDirectory } from '../lib/profiles'
@@ -20,9 +21,10 @@ export function OfferTerms({ offer, t }: { offer: Pick<Offer, 'models' | 'terms'
   </div>
 }
 
-export function AgreementConfirmation({ open, kind, offer, did, profiles, t, disabled, close, confirm }: {
+/** `context` is extra information shown above the terms, such as which agent asked for the signature. */
+export function AgreementConfirmation({ open, kind, offer, did, profiles, t, disabled, context, showFullDid, close, confirm }: {
   open: boolean; kind: 'request' | 'accept' | 'reject'; offer: Offer; did: string; profiles: Pick<ProfileDirectory, 'find' | 'rootFor'>
-  t: Messages; disabled: boolean; close(): void; confirm(): void
+  t: Messages; disabled: boolean; context?: ComponentChildren; showFullDid?: boolean; close(): void; confirm(): void
 }) {
   const requesting = kind === 'request'
   const title = requesting ? t.requestConfirm : kind === 'accept' ? t.approveConfirm : t.rejectConfirm
@@ -32,9 +34,10 @@ export function AgreementConfirmation({ open, kind, offer, did, profiles, t, dis
     <div class="ob-body agreement-confirmation">
       <h2>{title}</h2>
       <p>{help}</p>
+      {context}
       <h3>{offer.title}</h3>
       <PartyProfile did={did} label={requesting ? t.provider : t.consumer} profiles={profiles}
-        fallbackName={requesting ? offer.providerName : undefined} t={t} />
+        fallbackName={requesting ? offer.providerName : undefined} showFullDid={showFullDid} t={t} />
       <OfferTerms offer={offer} t={t} />
     </div>
     <footer class="ob-footer confirmation-actions">

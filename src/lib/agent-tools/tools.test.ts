@@ -41,7 +41,9 @@ beforeAll(async () => {
 const servers: McpServer[] = []
 afterEach(() => servers.splice(0).forEach(server => server.dispose()))
 
-async function setup(allowWrites?: boolean, confirm = vi.fn<(request: ConfirmRequest) => boolean>(() => false)) {
+async function setup(allowWrites?: boolean, confirm = vi.fn<(request: ConfirmRequest) => boolean>(() => false),
+  authorize = vi.fn<(id: string, choice: 'accept' | 'reject', signal: AbortSignal) => boolean>(() => true)) {
+  const sign = vi.fn()
   const market = {
     snapshot: (): ReturnType<Market['snapshot']> => ({
       offers: [offer, ownOffer],
@@ -51,9 +53,12 @@ async function setup(allowWrites?: boolean, confirm = vi.fn<(request: ConfirmReq
       network: { state: 'joined', peers: 0 },
     }),
     save: vi.fn(async () => ownOffer.recordId),
-    decide: vi.fn(async () => {}),
+    decide: vi.fn<Market['decide']>(async (id, choice, _signal, reviewStillMatches) => {
+      if (!reviewStillMatches?.()) throw new Error('notReviewed')
+      sign(id, choice)
+    }),
   }
-  const tools = guildTools({ market, did, displayName: id => id === did ? 'Current profile' : '' })
+  const tools = guildTools({ market, did, displayName: id => id === did ? 'Current profile' : '', authorize })
   type Reply = {
     id: number
     result?: { tools?: (ToolDefinition & { name: string })[]; structuredContent?: JsonObject; isError?: boolean }
@@ -86,7 +91,7 @@ async function setup(allowWrites?: boolean, confirm = vi.fn<(request: ConfirmReq
     const definition = tools.find(tool => tool.name === name)!.definition
     return rpc('tools/call', { name, arguments: args, _meta: { [DEFINITION_DIGEST_META]: definitionDigest(name, definition) } })
   }
-  return { call, rpc, market, confirm }
+  return { call, rpc, market, confirm, authorize, sign }
 }
 
 it('registers only read tools by default and does not execute a direct write call', async () => {
@@ -148,16 +153,32 @@ it('filters by tag and agreement status and reports an unknown offer', async () 
 })
 
 it('runs confirmed writes once each without returning the private room', async () => {
-  const { call, market, confirm } = await setup(true, vi.fn<(request: ConfirmRequest) => boolean>(() => true))
+  const { call, market, confirm, authorize, sign } = await setup(true, vi.fn<(request: ConfirmRequest) => boolean>(() => true))
   const created = await call('offer.create', input)
   expect(created.result?.structuredContent).toEqual({ recordId: ownOffer.recordId })
   expect(market.save).toHaveBeenCalledExactlyOnceWith(input, 'Current profile', undefined, undefined,
     { signal: expect.any(AbortSignal) })
   const approved = await call('request.approve', { id: incoming.context.id })
   expect(approved.result?.structuredContent).toEqual({ id: incoming.context.id, status: 'formed' })
-  expect(market.decide).toHaveBeenCalledExactlyOnceWith(incoming.context.id, 'accept', expect.any(AbortSignal))
+  expect(sign).toHaveBeenCalledExactlyOnceWith(incoming.context.id, 'accept')
+  expect(authorize).toHaveBeenCalledExactlyOnceWith(incoming.context.id, 'accept', confirm.mock.calls[1][0].signal)
   expect(confirm).toHaveBeenCalledTimes(2)
   expect(JSON.stringify([created, approved])).not.toContain(privateRoom)
+})
+
+it('does not sign a decision that was not reviewed or changed after review', async () => {
+  const { call, confirm, sign, authorize } = await setup(true, vi.fn<(request: ConfirmRequest) => boolean>(() => true),
+    vi.fn(() => false))
+  for (const name of ['request.approve', 'request.reject']) {
+    expect((await call(name, { id: incoming.context.id })).result).toMatchObject({
+      isError: true, content: [{ type: 'text', text: expect.stringContaining('Ask again') }],
+    })
+  }
+  expect(authorize.mock.calls).toEqual([
+    [incoming.context.id, 'accept', confirm.mock.calls[0][0].signal],
+    [incoming.context.id, 'reject', confirm.mock.calls[1][0].signal],
+  ])
+  expect(sign).not.toHaveBeenCalled()
 })
 
 it('requires confirmation each time writes are enabled and rejects a Room ID in input', async () => {
