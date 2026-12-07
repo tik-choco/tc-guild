@@ -4,6 +4,9 @@ import type { Messages } from '../i18n'
 import { pages } from './navigation'
 import type { Page } from './navigation'
 
+/** TC Home is published on GitHub Pages, not next to TC Guild, so it is linked by its absolute URL. */
+export const tcHomeUrl = 'https://tik-choco.github.io/tc-home/'
+
 const icons = { browse: Search, mine: Store, inbox: Inbox, agreements: ClipboardCheck, profile: UserRound, settings: Settings2 }
 
 export function AppHeader({ active, badges, dark, t, toggleTheme }: {
@@ -46,7 +49,7 @@ export function AppHeader({ active, badges, dark, t, toggleTheme }: {
     </nav>
     <div class="app-header-links">
       <a class="icon-button" href="#/settings/ai" aria-label={t.aiConnection} title={t.aiConnection}><AudioLines size={17} aria-hidden="true" /></a>
-      <a class="icon-button" href="../tc-home/" aria-label="TC Home" title="TC Home"><House size={17} aria-hidden="true" /></a>
+      <a class="icon-button" href={tcHomeUrl} aria-label="TC Home" title="TC Home"><House size={17} aria-hidden="true" /></a>
       <button type="button" class="icon-button" onClick={toggleTheme} aria-label={themeAction} title={themeAction}>
         {dark ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
       </button>
