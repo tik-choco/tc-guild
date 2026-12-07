@@ -59,7 +59,7 @@ b daemon stop; a daemon stop; kill %1        # 片付け
 
 1. 上の「再実行」を `b ai serve start` まで進め、利用者側のポートを `B_API` に設定します。リポジトリのルートで `npm run agent:build` を実行します。
 2. B のペアリング: `b key pair` で発行したコードを、ブラウザの利用者プロファイルの「mistl ペアリング」に入力します。契約の当事者は、この B の DID です。
-3. 別のターミナルで `GUILD_AGENT_ORIGIN` に Guild の origin を設定し、`PROVIDER_DID` に提供者の Guild の DID を指定して `bash enforce.sh` を実行します。A を allowlist にし、manage トークンを `state/` に保存して連携役を起動し、ブリッジのトークンを表示します。
+3. 別のターミナルで `GUILD_AGENT_ORIGIN` に Guild の origin を設定し、`PROVIDER_DID` に提供者の Guild の DID を指定して `bash enforce.sh` を実行します。A を allowlist にし、manage トークンを `state/` に保存して連携役を起動し、ブリッジのトークンを `state/agent-bridge.token` に保存します。Guild の設定には、このファイルの中身を貼り付けます。
 4. 提供者の Guild で「設定 → 提供者の連携」に `http://127.0.0.1:18787` と表示されたトークンを保存します。モデル `mock-model` とルーム名 `room.txt` の Room ID で出品します。
 5. 利用者の Guild から申し込み、提供者が承認します。確かめること:
    - `bash call.sh` が 200 になる（grant が入った）。承認前は 502。
