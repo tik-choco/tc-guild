@@ -4,7 +4,7 @@ import { createMemoryLlmConfigStore, networkProviderBaseUrl } from '@tik-choco/m
 import { LlmEnvironmentProvider, ModelPicker } from '@tik-choco/mistai/preact'
 import type { ModelRefV1 } from '@tik-choco/mistai/llm-config'
 import type { Messages } from '../i18n'
-import type { LocalRental } from '../lib/market'
+import type { AgentStatus, LocalRental } from '../lib/market'
 import type { Lang, ListedOffer } from '../lib/offers'
 import type { ProfileDirectory } from '../lib/profiles'
 import { agreementSteps } from './agreementState'
@@ -12,6 +12,7 @@ import { AgreementConfirmation, OfferTerms } from './AgreementConfirmation'
 import { Chat } from './Chat'
 import { CopyButton, EmptyState, Heading } from './common'
 import { PartyProfile } from './Profile'
+import { UsageStatus } from './UsageStatus'
 
 function TrialControls({ entry, t, lang, roomId }: { entry: LocalRental; t: Messages; lang: Lang; roomId: string }) {
   const [store] = useState(() => createMemoryLlmConfigStore())
@@ -67,10 +68,11 @@ function AgreementProgress({ entry, incoming, t }: { entry: LocalRental; incomin
   </ol>
 }
 
-export function Agreements({ incoming, entries, offers, hasRoom, profiles, busy, lang, t, decide }: {
+export function Agreements({ incoming, entries, offers, hasRoom, profiles, busy, lang, t, agent, decide, cancel }: {
   incoming: boolean; entries: LocalRental[]; offers: ListedOffer[]; hasRoom(key: string): boolean
   profiles: Pick<ProfileDirectory, 'find' | 'rootFor'>
-  busy: boolean; lang: Lang; t: Messages; decide(id: string, choice: 'accept' | 'reject'): void
+  busy: boolean; lang: Lang; t: Messages; agent: AgentStatus
+  decide(id: string, choice: 'accept' | 'reject'): void; cancel(id: string): void
 }) {
   const [filter, setFilter] = useState('')
   const [confirmation, setConfirmation] = useState<{ id: string; choice: 'accept' | 'reject'; open: boolean }>()
@@ -94,10 +96,11 @@ export function Agreements({ incoming, entries, offers, hasRoom, profiles, busy,
         return <article class={'panel agreement ' + rental.status} key={rental.context.id}>
           <span class="state">{t[rental.status]}</span>
           <h2>{offer.title}</h2>
-          <PartyProfile did={incoming ? rental.context.consumer : rental.context.provider}
+          <PartyProfile did={incoming ? rental.context.consumerLeaf : rental.context.provider}
             label={incoming ? t.consumer : t.provider} profiles={profiles}
             fallbackName={incoming ? undefined : offer.providerName} t={t} />
           <AgreementProgress entry={entry} incoming={incoming} t={t} />
+          {rental.status === 'formed' && <UsageStatus entry={entry} incoming={incoming} agent={agent} lang={lang} t={t} cancel={cancel} />}
           <section class="agreement-terms" aria-label={t.snapshot}>
             <p class="muted">{t.snapshot}</p>
             <p class="preline">{offer.description}</p>
@@ -127,7 +130,7 @@ export function Agreements({ incoming, entries, offers, hasRoom, profiles, busy,
       {!incoming && !entries.length && <a class="button" href="#/">{t.startBrowsing}</a>}
     </EmptyState>}
     {confirmation && confirming && <AgreementConfirmation open={confirmation.open} kind={confirmation.choice} offer={confirming.offer.body}
-      did={confirming.context.consumer} profiles={profiles} t={t} close={close}
+      did={confirming.context.consumerLeaf} profiles={profiles} t={t} close={close}
       disabled={busy || confirming.status !== 'pending' || (confirmation.choice === 'accept' && !hasRoom(confirming.offer.recordId))}
       confirm={() => {
         close()

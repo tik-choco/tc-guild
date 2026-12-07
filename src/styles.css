@@ -291,6 +291,16 @@ main.wrap { flex: 1; padding-block: var(--space-6) 2.5rem; }
 .formed .state, .state.formed { background: var(--success-soft); color: var(--success); }
 .rejected .state, .state.rejected { background: var(--danger-soft); color: var(--danger-text); }
 .offer-state { margin: 0; }
+.usage, .pairing-needed { margin-top: 1rem; padding: .85rem 1rem; background: var(--surface-2); border-radius: var(--radius-l); }
+.usage h3, .pairing-needed h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem 1rem; margin: 0; }
+.usage-grid dt { color: var(--text-muted); font-size: .84rem; }
+.usage-grid dd { margin: 0; font-weight: 650; }
+.usage-state { font-weight: 650; margin: .6rem 0 .2rem; }
+.usage-state.active { color: var(--success); }
+.usage-state.cancelled, .usage-state.ended { color: var(--danger-text); }
+.pairing-needed { margin-top: 1rem; }
+.pairing-needed ol { margin: .4rem 0 .8rem; padding-left: 1.3rem; }
 .agreement > .provider-profile { margin-top: var(--space-3); }
 .agreement-progress {
   display: grid;

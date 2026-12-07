@@ -34,7 +34,7 @@ const ja = {
   tooManyTags: 'タグは 10 個まで、各タグは 32 文字以内にしてください。',
   save: '保存', edit: '編集', remove: '出品を削除', confirmRemove: 'この出品を公開一覧から削除しますか？',
   request: '契約を申し込む', requestAgain: '再度申し込む', viewAgreement: 'マイ契約を見る',
-  requestConfirm: '契約の申込みを確認', requestHelp: 'この条件に署名して申し込みます。', signRequest: '署名して申し込む',
+  requestConfirm: '契約の申込みを確認', requestHelp: 'この条件に署名して申し込みます。契約の当事者は、ペアリングした mistl の DID です。', signRequest: '署名して申し込む',
   approveConfirm: '契約の承認を確認', approveHelp: 'この条件で契約に署名します。締結後、利用者に接続情報を送ります。',
   rejectConfirm: '申込みの拒否を確認', rejectHelp: 'この申込みを拒否する決定に署名し、利用者に送ります。',
   confirmReject: '拒否して署名', cancel: 'キャンセル',
@@ -84,6 +84,28 @@ const ja = {
   sampleTitle: '文章の要約・下書きアシスタント', sampleDescription: '長い記事の要点を整理したり、日本語で短い下書きを作ったりできます。',
   sampleModel: '要約と文章作成向けのチャットモデル', sampleNotes: 'チャットでのテキスト入力に対応します。',
   sampleTag: '文章作成',
+  pairingRequired: '契約するには、先に mistl とペアリングしてください。',
+  pairingNeededTitle: '契約には mistl とのペアリングが必要です',
+  pairingNeededBody: '利用権限は、利用者の mistl の DID に対して提供者が付与します。この DID が契約の当事者になるため、申し込む前にペアリングしてください。',
+  pairingStep1: 'mistl を起動します（mistl daemon start）。',
+  pairingStep2: 'mistl key pair でペアリングコードを発行します。',
+  pairingStep3: 'プロフィールの「mistl ペアリング」にコードを入力します。',
+  openProfile: 'プロフィールを開く',
+  usage: '利用状況', usagePeriod: '期限', usageToday: '今日の利用', usageRemaining: '今日の残り', usageTotal: '通算の利用',
+  usageTimes: '回', usageUpdated: '提供者の最終更新', usageWaiting: '提供者からの利用状況を待っています。',
+  usageActive: '利用できます', usageEnded: '期間が終わりました', usageCancelled: '解約されました',
+  usageConflict: '同じ DID の別の契約が有効なため、待機中です',
+  usageNotEnforced: '提供者側で利用権限がまだ有効になっていません。',
+  usageIncomplete: '提供者側の記録に欠落があります。利用回数は少なくともこの値で、残りは確認できません。',
+  usageDay: '{day}（UTC）の集計',
+  cancelAgreement: '契約を終了する', confirmCancel: 'この契約を終了し、利用権限を取り消しますか？',
+  agentNotSet: '利用権限の連携役が未設定のため、期間と回数は強制されません。', agentSetup: '連携役を設定',
+  agentTab: '提供者の連携', agentTitle: '利用権限の連携役',
+  agentHelp: '提供者の端末で連携役を起動すると、締結した契約に合わせて mistl の接続権限・期限・回数上限を設定し、利用回数を集計します。mistl の manage トークンは連携役だけが持ち、ここには入力しません。',
+  agentUrl: '連携役の URL', agentToken: '連携役のトークン', agentClear: '解除',
+  agentOff: '未設定', agentOk: '接続済み', agentUnreachable: '接続できません',
+  invalidAgent: 'URL は http://127.0.0.1:ポート の形式で、トークンは 16 文字以上で入力してください。',
+  agentUnavailable: '連携役に接続できませんでした。',
 }
 
 const en: typeof ja = {
@@ -120,7 +142,7 @@ const en: typeof ja = {
   tooManyTags: 'Enter up to 10 tags of 32 characters each.',
   save: 'Save', edit: 'Edit', remove: 'Delete offer', confirmRemove: 'Remove this offer from the public catalog?',
   request: 'Request agreement', requestAgain: 'Request again', viewAgreement: 'View my agreements',
-  requestConfirm: 'Review agreement request', requestHelp: 'You’ll sign these terms when you submit your request.', signRequest: 'Sign and request',
+  requestConfirm: 'Review agreement request', requestHelp: 'You’ll sign these terms when you submit your request. The contracting party is your paired mistl DID.', signRequest: 'Sign and request',
   approveConfirm: 'Review agreement approval', approveHelp: 'You’ll sign these terms. Once the agreement is formed, the consumer will be sent the connection details.',
   rejectConfirm: 'Confirm rejection', rejectHelp: 'You’ll sign and send the consumer your decision to reject this request.',
   confirmReject: 'Reject and sign', cancel: 'Cancel',
@@ -170,6 +192,28 @@ const en: typeof ja = {
   sampleTitle: 'Summarizing and drafting assistant', sampleDescription: 'Pull the main points out of long articles or write a quick first draft.',
   sampleModel: 'Chat model for summaries and writing', sampleNotes: 'Supports text input in chat.',
   sampleTag: 'Writing',
+  pairingRequired: 'Pair with mistl before you request an agreement.',
+  pairingNeededTitle: 'Pair with mistl to request an agreement',
+  pairingNeededBody: 'The provider grants access to the consumer’s mistl DID, and that DID becomes the contracting party. Pair before you request.',
+  pairingStep1: 'Start mistl (mistl daemon start).',
+  pairingStep2: 'Run mistl key pair to get a pairing code.',
+  pairingStep3: 'Enter the code under mistl pairing on your profile.',
+  openProfile: 'Open profile',
+  usage: 'Usage', usagePeriod: 'Valid until', usageToday: 'Used today', usageRemaining: 'Left today', usageTotal: 'Used in total',
+  usageTimes: ' requests', usageUpdated: 'Provider’s last update', usageWaiting: 'Waiting for usage from the provider.',
+  usageActive: 'Available', usageEnded: 'The term has ended', usageCancelled: 'Cancelled',
+  usageConflict: 'Waiting: another agreement for the same DID is active',
+  usageNotEnforced: 'The provider hasn’t switched on access control for this agreement yet.',
+  usageIncomplete: 'The provider’s log has a gap. Usage is at least this value and the remainder can’t be confirmed.',
+  usageDay: 'Counted for {day} (UTC)',
+  cancelAgreement: 'End agreement', confirmCancel: 'End this agreement and revoke access?',
+  agentNotSet: 'No access agent is set, so the term and request limit are not enforced.', agentSetup: 'Set up the agent',
+  agentTab: 'Provider agent', agentTitle: 'Access agent',
+  agentHelp: 'Run the agent on the provider’s machine. It sets mistl access, expiry and request limits for each formed agreement and counts usage. Only the agent holds mistl’s manage token; don’t enter it here.',
+  agentUrl: 'Agent URL', agentToken: 'Agent token', agentClear: 'Remove',
+  agentOff: 'Not set', agentOk: 'Connected', agentUnreachable: 'Can’t connect',
+  invalidAgent: 'Enter a URL like http://127.0.0.1:port and a token of at least 16 characters.',
+  agentUnavailable: 'Could not reach the agent.',
 }
 
 export type Messages = typeof ja
@@ -178,6 +222,7 @@ export const messages: Record<Lang, Messages> = { ja, en }
 export function errorText(t: Messages, error: unknown) {
   const code = error instanceof Error ? error.message : ''
   const known = ['invalidOffer', 'notOwner', 'offerChanged', 'offerUnavailable', 'invalidRental', 'alreadyPending',
-    'missingRoom', 'invalidRoom', 'invalidProfile', 'profileStorage', 'pairingCodeInvalid', 'pairingTimeout', 'pairingFailed', 'pairingStorage']
+    'missingRoom', 'invalidRoom', 'invalidProfile', 'profileStorage', 'pairingCodeInvalid', 'pairingTimeout', 'pairingFailed', 'pairingStorage',
+    'pairingRequired', 'invalidAgent', 'agentUnavailable']
   return known.includes(code) ? t[code as keyof Messages] : t.error
 }

@@ -3,7 +3,7 @@ import { uuid, validDid } from '../lib/wire'
 
 export const pages = ['browse', 'mine', 'inbox', 'agreements', 'profile', 'settings'] as const
 export type Page = typeof pages[number]
-export type SettingsTab = 'general' | 'ai' | 'mcp'
+export type SettingsTab = 'general' | 'ai' | 'mcp' | 'agent'
 
 export type Route = { page: Exclude<Page, 'settings'> | 'new' | 'sample' | 'missing' }
   | { page: 'settings'; tab: SettingsTab }
@@ -13,7 +13,7 @@ export function readRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, '')
   if (!path) return { page: 'browse' }
   if (path === 'settings') return { page: 'settings', tab: 'general' }
-  if (path === 'settings/ai' || path === 'settings/mcp') return { page: 'settings', tab: path === 'settings/ai' ? 'ai' : 'mcp' }
+  if (path === 'settings/ai' || path === 'settings/mcp' || path === 'settings/agent') return { page: 'settings', tab: path.slice('settings/'.length) as SettingsTab }
   for (const page of pages) if (page !== 'settings' && path === page) return { page }
   if (path === 'new' || path === 'sample') return { page: path }
   const [page, did, id, extra] = path.split('/')

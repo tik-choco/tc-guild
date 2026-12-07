@@ -18,7 +18,9 @@
     "test": "vitest run",
     "test:e2e": "vitest run -c e2e/vitest.config.mjs",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "agent:build": "vite build -c tools/provider-agent/vite.config.ts",
+    "agent": "node dist-agent/provider-agent.mjs"
   },
   "dependencies": {
     "@tik-choco/mistai": "^0.11.0-beta.3",

@@ -7,7 +7,9 @@ const peer = 'peer'
 function entry(id: string, status: 'pending' | 'formed' | 'rejected', options: { incoming?: boolean; sent?: boolean; roomId?: string } = {}) {
   const { incoming, ...state } = options
   return {
-    rental: { context: { id, provider: incoming ? me : peer, consumer: incoming ? peer : me }, status },
+    rental: {
+      context: { id, provider: incoming ? me : peer, consumer: incoming ? peer : me, consumerLeaf: incoming ? peer : me }, status,
+    },
     ...state,
   }
 }

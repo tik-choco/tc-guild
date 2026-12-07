@@ -1,4 +1,3 @@
-import { createDidIdentity, didSignerFromIdentity } from '@tik-choco/mistseed/identity/core'
 import { DEFINITION_DIGEST_META, definitionDigest, McpServer, toolRisk } from '@tik-choco/mistlib-mcp/mcp'
 import type { ConfirmRequest, ToolDefinition } from '@tik-choco/mistlib-mcp/mcp'
 import { canonicalBytes, MCP_VERSION } from '@tik-choco/mistlib-mcp/wire'
@@ -9,6 +8,7 @@ import { listed, writeOffer } from '../offers'
 import type { ListedOffer, OfferInput } from '../offers'
 import { decideRental, makeRental } from '../rentals'
 import type { Rental } from '../rentals'
+import { makeSigner, pairedSigner } from '../testkit'
 import { guildTools, namespace, registerGuildTools } from './tools'
 
 const input: OfferInput = {
@@ -25,17 +25,17 @@ let incoming: Rental
 let unrelated: Rental
 
 beforeAll(async () => {
-  const makeSigner = async () => didSignerFromIdentity(await createDidIdentity())
-  const [current, provider, anotherConsumer] = await Promise.all([makeSigner(), makeSigner(), makeSigner()])
+  const [{ leaf: current, delegation: currentPairing }, provider, { leaf: anotherConsumer, delegation: anotherPairing }] =
+    await Promise.all([pairedSigner(), makeSigner(), pairedSigner()])
   did = current.did
   const otherRecord = await writeOffer(provider, input, 'Public provider')
   const ownRecord = await writeOffer(current, { ...input, title: 'Vision', tags: ['image'] }, 'My profile')
   if (!listed(otherRecord) || !listed(ownRecord)) throw new Error('Expected published offers')
   offer = otherRecord
   ownOffer = ownRecord
-  agreement = await decideRental(await makeRental(offer, current), 'accept', provider)
-  incoming = await makeRental(ownOffer, anotherConsumer)
-  unrelated = await makeRental(offer, anotherConsumer)
+  agreement = await decideRental(await makeRental(offer, current, currentPairing), 'accept', provider)
+  incoming = await makeRental(ownOffer, anotherConsumer, anotherPairing)
+  unrelated = await makeRental(offer, anotherConsumer, anotherPairing)
 })
 
 const servers: McpServer[] = []
@@ -51,6 +51,7 @@ async function setup(allowWrites?: boolean, confirm = vi.fn<(request: ConfirmReq
         { rental: agreement, roomId: privateRoom }, { rental: incoming }, { rental: unrelated, roomId: privateRoom },
       ],
       network: { state: 'joined', peers: 0 },
+      agent: { state: 'off' },
     }),
     save: vi.fn(async () => ownOffer.recordId),
     decide: vi.fn<Market['decide']>(async (id, choice, _signal, reviewStillMatches) => {

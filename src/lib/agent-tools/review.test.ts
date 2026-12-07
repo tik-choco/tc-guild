@@ -1,5 +1,4 @@
 import { canonicalJson } from '@tik-choco/mistseed/envelope'
-import { createDidIdentity, didSignerFromIdentity } from '@tik-choco/mistseed/identity/core'
 import { acceptProfileRecord, buildProfileEnvelope } from '@tik-choco/mistseed/profile'
 import type { AcceptedProfileRecord } from '@tik-choco/mistseed/profile'
 import { isValidElement, toChildArray } from 'preact'
@@ -14,6 +13,7 @@ import { listed, writeOffer } from '../offers'
 import type { ListedOffer, OfferInput } from '../offers'
 import { decideRental, makeRental } from '../rentals'
 import type { Rental } from '../rentals'
+import { makeSigner, pairedSigner } from '../testkit'
 import type { PendingApproval } from './provider'
 import { createApprovalGate, readReview, reviewMatches, reviewTarget } from './review'
 
@@ -34,14 +34,13 @@ let formed: Rental
 let buyerProfile: AcceptedProfileRecord
 
 beforeAll(async () => {
-  const make = async () => didSignerFromIdentity(await createDidIdentity())
-  const [provider, buyer] = await Promise.all([make(), make()])
+  const [provider, { leaf: buyer, delegation }] = await Promise.all([makeSigner(), pairedSigner()])
   me = provider.did
   consumer = buyer.did
   const record = await writeOffer(provider, input, 'Provider')
   if (!listed(record)) throw new Error('Expected a published offer')
   offer = record
-  pending = await makeRental(offer, buyer)
+  pending = await makeRental(offer, buyer, delegation)
   formed = await decideRental(pending, 'accept', provider)
   const recordWithProfile = await buildProfileEnvelope(buyer, { body: { displayName: 'Buyer' }, now: Date.now() })
   const accepted = await acceptProfileRecord(canonicalJson(recordWithProfile))
@@ -67,6 +66,8 @@ describe('agent signing review', () => {
   })
 
   it('reads the terms and the counterparty of a pending request', () => {
+    // The contract names the paired root DID, while the profile is found by the browser key.
+    expect(pending.context.consumer).not.toBe(consumer)
     expect(read()).toMatchObject({
       consumer, roomReady: true,
       offer: { title: 'Summarizer', models: input.models, terms: input.terms },

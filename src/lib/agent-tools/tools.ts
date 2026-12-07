@@ -124,7 +124,7 @@ function offerInput(value: JsonObject) {
 export function guildTools({ market, did, displayName, authorize }: Source) {
   function rentals(args: JsonObject, incoming: boolean) {
     const entries = market.snapshot().rentals.map(entry => entry.rental).filter(rental =>
-      (incoming ? rental.context.provider : rental.context.consumer) === did
+      (incoming ? rental.context.provider : rental.context.consumerLeaf) === did
       && (!args.status || args.status === rental.status))
     const { page, nextCursor } = paginate(entries, args, rental => rental.context.id)
     return { [incoming ? 'requests' : 'agreements']: page.map(rental => rentalSummary(rental, incoming)), nextCursor }

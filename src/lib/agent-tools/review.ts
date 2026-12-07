@@ -37,7 +37,8 @@ export function readReview(id: string, choice: Decision, rentals: readonly Pick<
   const rental = rentals.find(entry => entry.rental.context.id === id)?.rental
   if (!rental || rental.status !== 'pending' || rental.context.provider !== me) return
   const offer = rental.offer?.body
-  const { consumer } = rental.context
+  // Profiles are found by the browser (leaf) DID, as in the manual inbox. The contracting party is its root DID.
+  const { consumerLeaf: consumer } = rental.context
   if (!validListedOfferBody(offer) || !validDid(consumer)) return
   try {
     const profile = profiles.find(consumer)
@@ -47,7 +48,7 @@ export function readReview(id: string, choice: Decision, rentals: readonly Pick<
     return {
       offer, consumer, roomReady: !!room,
       profiles: { find: () => profile, rootFor: () => root },
-      // The verified agreement ID binds the proposal and its signed offer snapshot.
+      // The verified agreement ID binds the proposal (with both parties) and its signed offer snapshot.
       fingerprint: canonicalJson([id, choice, offer, consumer, profile.body, root ?? null, room]),
     }
   } catch { return }

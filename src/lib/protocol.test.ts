@@ -1,14 +1,16 @@
 import { createNonceCache, PEER_ENVELOPE_MAX_BYTES, recordDigest, signEnvelope } from '@tik-choco/mistseed/envelope'
 import { createDidIdentity, didSignerFromIdentity, signDelegation } from '@tik-choco/mistseed/identity/core'
-import { verifyAgreement } from '@tik-choco/mistsign/agreement'
+import type { DelegationV1 } from '@tik-choco/mistseed/identity/core'
+import { signDecision, verifyAgreement } from '@tik-choco/mistsign/agreement'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { DidSigner } from '@tik-choco/mistsign/agreement'
 import type { ListedOffer, OfferInput } from './offers'
 import { listed, readOffer, supersedesOffer, writeOffer } from './offers'
 import {
-  agreementPurpose, decideRental, makePrivateBody, makeRental, readRental, receiveRental, receiveRoom,
+  agreementPurpose, decideRental, makePrivateBody, makeRental, readContext, readRental, receiveRental, receiveRoom,
 } from './rentals'
 import { makePacket, makeProof, newChannelKey, openPacket, readPrivate, readProof, signPrivate } from './privateChannel'
+import { pairedSigner } from './testkit'
 import { decodeFrame, encodeFrame, encoder } from './wire'
 
 const memorySigner = async () => didSignerFromIdentity(await createDidIdentity())
@@ -22,10 +24,16 @@ const input: OfferInput = {
 }
 let provider: DidSigner
 let consumer: DidSigner
+let consumerRoot: string
+let pairing: DelegationV1
 let stranger: DidSigner
 let offer: ListedOffer
 beforeAll(async () => {
-  ;[provider, consumer, stranger] = await Promise.all([memorySigner(), memorySigner(), memorySigner()])
+  ;[provider, stranger] = await Promise.all([memorySigner(), memorySigner()])
+  const paired = await pairedSigner()
+  consumer = paired.leaf
+  consumerRoot = paired.root.did
+  pairing = paired.delegation
   const record = await writeOffer(provider, input, 'Provider QA')
   if (!listed(record)) throw new Error('Expected live offer')
   offer = record
@@ -66,8 +74,22 @@ describe('signed catalog', () => {
 })
 
 describe('rental agreement', () => {
+  it('reads saved contexts with and without a separate consumer signing key', async () => {
+    const { context } = await makeRental(offer, consumer, pairing)
+    const { id, provider } = context
+    const legacy = { id, provider, consumer: consumer.did }
+
+    expect(readContext(context)).toEqual(context)
+    expect(readContext(legacy)).toEqual({ ...legacy, consumerLeaf: consumer.did })
+    expect(readContext({ ...legacy, consumerLeaf: undefined })).toBeUndefined()
+  })
+
   it('takes two in-memory signatures to form and receive the private room', async () => {
-    const request = await makeRental(offer, consumer)
+    const request = await makeRental(offer, consumer, pairing)
+    // The contracting party is the consumer's mistl DID. The browser key signs for it and receives the messages.
+    expect(request.context).toEqual({ id: request.context.id, provider: provider.did, consumer: consumerRoot, consumerLeaf: consumer.did })
+    expect(request.bundle.proposal.proposer).toBe(consumerRoot)
+    expect(request.bundle.decisions[0]).toMatchObject({ party: consumerRoot, fromId: consumer.did, delegation: { root: consumerRoot, leaf: consumer.did } })
     const proposal = makePrivateBody(request, consumer.did)
     expect(proposal.to).toBe(provider.did)
     const inbox = await receiveRental(proposal.message, consumer.did, provider.did)
@@ -83,7 +105,7 @@ describe('rental agreement', () => {
     expect(updated?.bundle.decisions).toHaveLength(2)
     expect(await verifyAgreement(formed.bundle, {
       expectedAgreementId: request.context.id,
-      expectedParties: [{ did: provider.did, role: 'provider' }, { did: consumer.did, role: 'consumer' }],
+      expectedParties: [{ did: provider.did, role: 'provider' }, { did: consumerRoot, role: 'consumer' }],
       allowedPurposes: [agreementPurpose],
     })).toMatchObject({ status: 'formed', contentStatus: 'verified' })
     const delivery = { kind: 'room', id: request.context.id, roomId: 'private-qa' }
@@ -93,9 +115,27 @@ describe('rental agreement', () => {
     expect(receiveRoom(delivery, provider.did, consumer.did, updated)).toBe('private-qa')
   })
 
+  it('needs a current pairing of this browser key and keeps requests bound to that key', async () => {
+    await expect(makeRental(offer, consumer)).rejects.toThrow('pairingRequired')
+    await expect(makeRental(offer, consumer, await signDelegation(stranger, provider.did))).rejects.toThrow('pairingRequired')
+    const expired = await signDelegation(stranger, consumer.did, { ttlMs: 1000, now: Date.now() - 60_000 })
+    await expect(makeRental(offer, consumer, expired)).rejects.toThrow('pairingRequired')
+    const request = await makeRental(offer, consumer, pairing)
+    const message = makePrivateBody(request, consumer.did).message
+    // Another key cannot submit this request: the consumer decision names the paired leaf.
+    expect(await receiveRental(message, stranger.did, provider.did)).toBeUndefined()
+    expect(await receiveRental(message, consumer.did, provider.did)).toMatchObject({ status: 'pending' })
+    // The provider signs directly: a key delegated from the provider's DID cannot approve for it.
+    const delegated = await signDelegation(provider, stranger.did)
+    const inbox = await receiveRental(message, consumer.did, provider.did)
+    if (!inbox) throw new Error('Missing request')
+    const bad = await signDecision(inbox.bundle.proposal, 'accept', stranger, { delegation: delegated })
+    expect(await readRental({ ...inbox.bundle, decisions: [...inbox.bundle.decisions, bad] }, inbox.context)).toBeUndefined()
+  })
+
   it('verifies reject and rejects forged, tampered or unrelated approvals', async () => {
-    const request = await makeRental(offer, consumer)
-    await expect(makeRental(offer, provider)).rejects.toThrow('invalidRental')
+    const request = await makeRental(offer, consumer, pairing)
+    await expect(makeRental(offer, provider, await signDelegation(stranger, provider.did))).rejects.toThrow('invalidRental')
     await expect(decideRental(request, 'reject', stranger)).rejects.toThrow('invalidRental')
     const rejection = await decideRental(request, 'reject', provider)
     const response = makePrivateBody(rejection, provider.did).message

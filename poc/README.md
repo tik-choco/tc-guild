@@ -52,3 +52,20 @@ b daemon stop; a daemon stop; kill %1        # 片付け
 ```
 
 `state/`、`room.txt`、`*.log` は Git の追跡対象外です。
+
+## Phase 2 の通し確認（未実行）
+
+提供者の連携役が、契約から grant の作成、回数の集計、解約までを通すことを実機で確かめる手順です。Vitest では MISTL の Service API v1 の仕様に沿った応答で検証しました。実機ではまだ実行していません。
+
+1. 上の「再実行」を `b ai serve start` まで進め、利用者側のポートを `B_API` に設定します。リポジトリのルートで `npm run agent:build` を実行します。
+2. B のペアリング: `b key pair` で発行したコードを、ブラウザの利用者プロファイルの「mistl ペアリング」に入力します。契約の当事者は、この B の DID です。
+3. 別のターミナルで `GUILD_AGENT_ORIGIN` に Guild の origin を設定し、`PROVIDER_DID` に提供者の Guild の DID を指定して `bash enforce.sh` を実行します。A を allowlist にし、manage トークンを `state/` に保存して連携役を起動し、ブリッジのトークンを表示します。
+4. 提供者の Guild で「設定 → 提供者の連携」に `http://127.0.0.1:18787` と表示されたトークンを保存します。モデル `mock-model` とルーム名 `room.txt` の Room ID で出品します。
+5. 利用者の Guild から申し込み、提供者が承認します。確かめること:
+   - `bash call.sh` が 200 になる（grant が入った）。承認前は 502。
+   - A の `/service/v1/grants` に B の DID があり、`expires_at` が締結から出品の日数後、`limits` が出品の 1 日あたりの回数と一致する。
+6. 承認後の確認で成功した呼び出しの回数を控えます。`bash enforce-check.sh 3` で 3 回とも成功し、連携役の `used` が 3 増え、両者の「マイ契約」に同じ回数が出ることを確かめます。出品の上限まで送り、上限の次の呼び出しが 502 になることも確かめます。
+7. 提供者の「契約を終了する」を押し、直後の `bash call.sh` が 502 になり、利用者の画面が「解約されました」になることを確かめます。
+8. 連携役を止めて同じ状態ファイルで再起動し、集計が 0 に戻らず、同じ契約の grant が再度 PUT されないことを確かめます。
+
+片付け: 連携役を Ctrl-C で止め、`state/agent-*.token` と `state/agent-state.json` を消します（`state/` は Git の追跡対象外です）。

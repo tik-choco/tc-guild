@@ -43,7 +43,7 @@ export function agreementActivity(entries: readonly AgreementState[], did: strin
   for (const { rental, roomId } of entries) {
     const { context, status } = rental
     if (context.provider === did && status === 'pending') pending.add(context.id)
-    if (context.consumer === did && status === 'formed') milestones.set(context.id, roomId ? 'roomReceived' : 'formed')
+    if (context.consumerLeaf === did && status === 'formed') milestones.set(context.id, roomId ? 'roomReceived' : 'formed')
   }
   return { pending, milestones }
 }

@@ -2,7 +2,7 @@ import { canonicalJson, recordDigest } from '@tik-choco/mistseed/envelope'
 import {
   agreementId, createBundle, createProposal, mergeBundles, signDecision, verifyAgreement, verifyDecision,
 } from '@tik-choco/mistsign/agreement'
-import type { Bundle, Choice, DidSigner, Proposal } from '@tik-choco/mistsign/agreement'
+import type { Bundle, Choice, DecisionResult, DelegationV1, DidSigner, Proposal } from '@tik-choco/mistsign/agreement'
 import { listed, offerLimits, readOffer } from './offers'
 import type { ListedOffer } from './offers'
 import { agreementHash, base64, encoder, fields, fromBase64, object, roomIdValid, validDid } from './wire'
@@ -11,7 +11,9 @@ export const rentalPurpose = 'tc-guild/rental-v1'
 // mistsign v1 requires a reverse-DNS namespace plus a colon.
 export const agreementPurpose = 'com.tik-choco.tc-guild:rental-v1'
 
-export type RentalContext = { id: string; provider: string; consumer: string }
+// `consumer` is the contracting party: the consumer's mistl (root) DID. `consumerLeaf` is the browser key that
+// signs for it and that the private channel talks to. A legacy unpaired agreement has the same DID in both.
+export type RentalContext = { id: string; provider: string; consumer: string; consumerLeaf: string }
 export type Rental = {
   context: RentalContext
   offer: ListedOffer
@@ -24,9 +26,17 @@ function policy({ id, provider, consumer }: RentalContext) {
     expectedAgreementId: id,
     expectedParties: [{ did: provider, role: 'provider' }, { did: consumer, role: 'consumer' }],
     allowedPurposes: [agreementPurpose],
-    directOnly: true,
+    // The consumer signs through a delegation from its mistl. readRental pins who may sign for each party.
+    directOnly: false,
     requireContent: true,
   }
+}
+
+export const isConsumer = ({ consumerLeaf }: Pick<RentalContext, 'consumerLeaf'>, did: string) => consumerLeaf === did
+
+function activeDelegation(delegation: DelegationV1 | undefined, leaf: string, now = Date.now()) {
+  return delegation && delegation.leaf === leaf && Date.parse(delegation.iat) <= now && now < Date.parse(delegation.exp)
+    ? delegation : undefined
 }
 
 function terms(offer: ListedOffer, digest: string): Proposal['terms'] {
@@ -42,23 +52,26 @@ function terms(offer: ListedOffer, digest: string): Proposal['terms'] {
   }
 }
 
-export async function makeRental(offer: ListedOffer, consumer: DidSigner): Promise<Rental> {
+export async function makeRental(offer: ListedOffer, consumer: DidSigner, delegation?: DelegationV1): Promise<Rental> {
+  // The contract party is the consumer's mistl DID, because the provider's grant is keyed by it.
+  const paired = activeDelegation(delegation, consumer.did)
+  if (!paired) throw new Error('pairingRequired')
   const checked = await readOffer(canonicalJson(offer))
-  if (!checked || !listed(checked) || checked.fromId === consumer.did) throw new Error('invalidRental')
+  if (!checked || !listed(checked) || checked.fromId === consumer.did || checked.fromId === paired.root) throw new Error('invalidRental')
   const bytes = encoder.encode(canonicalJson(checked))
   const sha256 = await recordDigest(checked)
   const proposal = createProposal({
     purpose: agreementPurpose,
-    proposer: consumer.did,
+    proposer: paired.root,
     createdAt: new Date().toISOString(),
     formation: { mode: 'all' },
     timePolicy: 'self-declared-ok',
-    parties: [{ role: 'provider', did: checked.fromId }, { role: 'consumer', did: consumer.did }],
+    parties: [{ role: 'provider', did: checked.fromId }, { role: 'consumer', did: paired.root }],
     subjects: [{ id: 'offer-snapshot', sha256, size: bytes.length, mediaType: 'application/json', inlineBase64: base64(bytes) }],
     terms: terms(checked, sha256),
   })
-  const context = { id: agreementId(proposal), provider: checked.fromId, consumer: consumer.did }
-  const decision = await signDecision(proposal, 'accept', consumer)
+  const context = { id: agreementId(proposal), provider: checked.fromId, consumer: paired.root, consumerLeaf: consumer.did }
+  const decision = await signDecision(proposal, 'accept', consumer, { delegation: paired })
   const rental = await readRental(await createBundle(proposal, [decision]), context)
   if (!rental || rental.status !== 'pending') throw new Error('invalidRental')
   return rental
@@ -84,13 +97,22 @@ export async function readRental(value: unknown, context: RentalContext): Promis
     const result = await verifyAgreement(bundle, policy(context))
     if (result.status !== 'pending' && result.status !== 'formed' && result.status !== 'rejected') return
     if (result.parties.find(party => party.role === 'consumer')?.vote !== 'accepted'
-      || result.decisions.some(decision => !decision.eligible
-        || (decision.party === context.consumer ? decision.decision !== 'accept' : decision.decision === 'withdraw'))) return
+      || result.decisions.some(decision => !decision.eligible || !signedAsExpected(decision, context))) return
     const offer = await readOffer(fromBase64(subject.inlineBase64))
     if (!offer || !listed(offer) || offer.fromId !== context.provider || await recordDigest(offer) !== subject.sha256
       || canonicalJson(terms(offer, subject.sha256)) !== canonicalJson(bundle.proposal.terms)) return
     return { context, offer, bundle, status: result.status }
   } catch { /* Invalid bundles leave the local agreement unchanged. */ }
+}
+
+// The provider signs directly. The consumer signs with the leaf key named in the context, delegated from its root.
+function signedAsExpected(decision: DecisionResult, context: RentalContext) {
+  if (decision.party === context.consumer) {
+    const paired = context.consumerLeaf !== context.consumer
+    return decision.decision === 'accept' && decision.fromId === context.consumerLeaf
+      && (paired ? decision.delegation?.valid === true && decision.delegation.root === context.consumer : !decision.delegation)
+  }
+  return decision.decision !== 'withdraw' && decision.fromId === context.provider && !decision.delegation
 }
 
 export async function decideRental(rental: Rental, choice: Extract<Choice, 'accept' | 'reject'>, provider: DidSigner) {
@@ -111,15 +133,18 @@ export async function combineRentals(previous: Rental, incoming: Rental) {
 }
 
 export function readContext(value: unknown): RentalContext | undefined {
-  if (!fields(value, 'id', 'provider', 'consumer') || !agreementHash(value.id) || !validDid(value.provider)
-    || !validDid(value.consumer) || value.provider === value.consumer) return
-  return { id: value.id, provider: value.provider, consumer: value.consumer }
+  // Records saved before pairing was required have no consumerLeaf: the consumer signed directly.
+  if (!fields(value, 'id', 'provider', 'consumer') && !fields(value, 'id', 'provider', 'consumer', 'consumerLeaf')) return
+  const consumerLeaf = Object.hasOwn(value, 'consumerLeaf') ? value.consumerLeaf : value.consumer
+  if (!agreementHash(value.id) || !validDid(value.provider) || !validDid(value.consumer) || !validDid(consumerLeaf)
+    || value.provider === value.consumer || value.provider === consumerLeaf) return
+  return { id: value.id, provider: value.provider, consumer: value.consumer, consumerLeaf }
 }
 
 export function makePrivateBody(rental: Rental, from: string) {
   const { context, bundle } = rental
   return {
-    to: from === context.provider ? context.consumer : context.provider,
+    to: from === context.provider ? context.consumerLeaf : context.provider,
     message: { kind: from === context.provider ? 'response' as const : 'request' as const, id: context.id, bundle },
   }
 }
@@ -129,11 +154,14 @@ export async function receiveRental(
 ): Promise<Rental | undefined> {
   if (!fields(message, 'kind', 'id', 'bundle') || !agreementHash(message.id) || !object(message.bundle)) return
   if (message.kind === 'request') {
-    const result = await readRental(message.bundle, { id: message.id, provider: self, consumer: from })
+    const proposal = message.bundle.proposal
+    const consumer = object(proposal) ? proposal.proposer : undefined
+    if (!validDid(consumer)) return
+    const result = await readRental(message.bundle, { id: message.id, provider: self, consumer, consumerLeaf: from })
     return result?.status === 'pending' ? result : undefined
   }
   if (message.kind !== 'response' || !previous || from !== previous.context.provider
-    || self !== previous.context.consumer || message.id !== previous.context.id) return
+    || self !== previous.context.consumerLeaf || message.id !== previous.context.id) return
   const result = await readRental(message.bundle, previous.context)
   if (!result || result.status === 'pending') return
   return combineRentals(previous, result)
@@ -141,7 +169,7 @@ export async function receiveRental(
 
 export function receiveRoom(message: unknown, from: string, self: string, rental?: Rental) {
   if (!fields(message, 'kind', 'id', 'roomId') || message.kind !== 'room' || !rental || rental.status !== 'formed'
-    || rental.context.id !== message.id || rental.context.provider !== from || rental.context.consumer !== self
+    || rental.context.id !== message.id || rental.context.provider !== from || rental.context.consumerLeaf !== self
     || !roomIdValid(message.roomId)) return
   return message.roomId
 }

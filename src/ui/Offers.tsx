@@ -76,8 +76,8 @@ export function SampleOffer({ t }: { t: Messages }) {
   </>
 }
 
-export function OfferDetail({ record, owner, agreement, busy, profiles, t, request, remove }: {
-  record: ListedOffer; owner: boolean; agreement?: Rental['status']; busy: boolean; profiles: Profiles; t: Messages
+export function OfferDetail({ record, owner, agreement, paired, busy, profiles, t, request, remove }: {
+  record: ListedOffer; owner: boolean; agreement?: Rental['status']; paired: boolean; busy: boolean; profiles: Profiles; t: Messages
   request(record: ListedOffer): void; remove(): void
 }) {
   const [confirmation, setConfirmation] = useState<{ record: ListedOffer; open: boolean }>()
@@ -99,10 +99,20 @@ export function OfferDetail({ record, owner, agreement, busy, profiles, t, reque
             <span class={'state offer-state ' + agreement}>{t[agreement]}</span>
             <a class="button primary" href="#/agreements">{t.viewAgreement}</a>
           </>}
-          {agreement !== 'pending' && <button type="button" class={agreement ? undefined : 'primary'} disabled={busy}
+          {agreement !== 'pending' && <button type="button" class={agreement ? undefined : 'primary'} disabled={busy || !paired}
             data-testid="request-agreement" onClick={() => setConfirmation({ record, open: true })}>{agreement ? t.requestAgain : t.request}</button>}
         </>}
       </div>
+      {!owner && !paired && agreement !== 'pending' && <section class="pairing-needed" role="note" aria-label={t.pairingNeededTitle}>
+        <h3>{t.pairingNeededTitle}</h3>
+        <p>{t.pairingNeededBody}</p>
+        <ol>
+          <li>{t.pairingStep1}</li>
+          <li>{t.pairingStep2}</li>
+          <li>{t.pairingStep3}</li>
+        </ol>
+        <a class="button" href="#/profile">{t.openProfile}</a>
+      </section>}
     </div>
     {confirmation && <AgreementConfirmation open={confirmation.open} kind="request"
       offer={confirmation.record.body} did={confirmation.record.body.providerDid}

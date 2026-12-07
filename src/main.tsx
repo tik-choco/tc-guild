@@ -18,6 +18,7 @@ import { openProfiles } from './lib/profiles'
 import type { ProfileDirectory } from './lib/profiles'
 import { openMarket } from './lib/market'
 import type { Market } from './lib/market'
+import { AgentSettings } from './ui/AgentSettings'
 import { Agreements } from './ui/Agreements'
 import type { AgreementNotice } from './ui/agreementState'
 import { AppHeader } from './ui/AppHeader'
@@ -157,7 +158,8 @@ function App() {
   let content: ComponentChildren
   if (route.page === 'sample') content = <SampleOffer t={t} />
   else if (route.page === 'settings') content = <Preferences current={settings} tab={route.tab} t={t} update={update} returnTo={returnTo}
-    showGuide={() => setOnboarding(true)} mcp={<McpSettings current={settings} update={update} runtime={agentTools} tools={tools} />} />
+    showGuide={() => setOnboarding(true)} mcp={<McpSettings current={settings} update={update} runtime={agentTools} tools={tools} />}
+    agent={<AgentSettings market={market} status={view?.agent} t={t} />} />
   else if (bootFailure) content = <p class="error" role="alert">{errorText(t, bootFailure.error)}</p>
   else if (!market || !view || !profiles) content = <p role="status">{t.loading}</p>
   else if (route.page === 'browse' || route.page === 'mine') {
@@ -171,16 +173,18 @@ function App() {
         notify('offerSaved')
       }} />
   } else if (route.page === 'offer' && offer) {
-    const related = rentals.filter(({ rental }) => rental.context.consumer === did && rental.offer.recordId === route.key)
+    const related = rentals.filter(({ rental }) => rental.context.consumerLeaf === did && rental.offer.recordId === route.key)
     const agreement = (related.find(({ rental }) => rental.status === 'pending') ?? related[0])?.rental.status
-    content = <OfferDetail record={offer} owner={offer.fromId === did} agreement={agreement} busy={busy} profiles={profiles} t={t}
+    content = <OfferDetail record={offer} owner={offer.fromId === did} agreement={agreement} paired={!!profiles.delegation()}
+      busy={busy} profiles={profiles} t={t}
       request={record => run(async () => { await market.request(record); location.hash = '/agreements' })}
       remove={() => run(async () => { await market.remove(route.key); location.hash = '/mine' })} />
   } else if (route.page === 'inbox' || route.page === 'agreements') {
     const incoming = route.page === 'inbox'
     content = <Agreements key={route.page} incoming={incoming} entries={rentals.filter(({ rental }) =>
-      (incoming ? rental.context.provider : rental.context.consumer) === did)} offers={offers} hasRoom={key => !!market.getRoom(key)}
-      profiles={profiles} busy={busy} lang={settings.lang} t={t} decide={(id, choice) => run(() => market.decide(id, choice))} />
+      (incoming ? rental.context.provider : rental.context.consumerLeaf) === did)} offers={offers} hasRoom={key => !!market.getRoom(key)}
+      profiles={profiles} busy={busy} lang={settings.lang} t={t} agent={view.agent}
+      decide={(id, choice) => run(() => market.decide(id, choice))} cancel={id => run(() => market.cancel(id))} />
   } else if (route.page === 'profile') content = <Profile profiles={profiles} did={did} lang={settings.lang} t={t} />
   else content = <Heading title={t.missing}><a href="#/">{t.back}</a></Heading>
 
