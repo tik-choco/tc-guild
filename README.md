@@ -12,6 +12,8 @@ TC Guild is a peer-to-peer marketplace for AI Networks. Phase 1 covers publishin
 - `src/lib/agent-tools` exposes Guild’s market operations through mistlib-mcp on the mistseed node. It projects tool results from the market without private Room IDs, signed agreement bundles or shared credentials.
 - The app declares its integrations in `tc-app-manifest:tc-guild`. The PWA opens under the configured deployment base.
 
+The build adds a Content Security Policy to `index.html` as a `<meta>` element (`tools/build/csp.ts`). It allows scripts from the same origin and WebAssembly only, so inline scripts and `eval` do not run. mistlib-mcp would normally compile tool schemas with `new Function`, so `tools/build/tool-schemas.ts` generates those validators at build time. The dev server does not apply the policy.
+
 ## Publishing an offer
 
 1. In Settings → AI connection, add an API or AI Network connection that can use the models you want to offer. Connections are shared with apps on the same site (origin); connections set up in apps on other sites don’t carry over.

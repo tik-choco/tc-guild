@@ -54,6 +54,8 @@ Vite が表示する `http://localhost:5173` を開きます。同一オリジ�
 - `src/ui` に共通ヘッダー、初回ガイドとサンプル、マーケット画面、一般・AI 接続・MCP・提供者の連携の設定を置きます。`src/styles.css` でテーマとモーションを揃えます。
 - AI 接続タブは mistai の `LlmSettings` で `tc-shared-llm-config-v1` を共有し、接続先・タスク・提供を設定します。契約の試用は専用のモデル選択と mistai `ConsumerClient` を使い、接続状態・モデル発見・会話履歴は試用セッション内に保持します。
 - `src/lib/agent-tools` が mistseed のノードを mistlib-mcp に接続します。MCP は公開出品と契約の必要項目だけを返し、Room ID、署名済み証拠束、共有 AI の認証情報は返しません。
+- ビルド時に `tools/build/csp.ts` が Content Security Policy を `<meta>` で `index.html` に入れます（開発サーバーには適用しません）。`script-src` は同一オリジンと WASM の初期化だけを許可し、`object-src` と `base-uri` は `'none'`、`worker-src` は mistlib のハッシュ用 Worker のため `blob:` です。リレーと AI の接続先は利用者ごとに異なるため、`connect-src` は設定していません。インラインスクリプトは動きません。
+- mistlib-mcp はツールの入力スキーマを実行時に `new Function` でコンパイルするため、このポリシーでは動きません。`tools/build/tool-schemas.ts` がビルド時に検証関数を生成して置き換えます。対象は `guildTools` のツールで、ツールを追加しても設定は不要です。
 - `tc-app-manifest:tc-guild` に連携情報を自己申告します。PWA の起動 URL とスコープは配信ディレクトリに追従します。
 
 同一オリジンで別の対応アプリを開き、leaf DID が一致すること、表示名・画像の更新が Guild に反映されること、AI 接続設定が共有されることを確認できます。別人同士の契約を試す場合は、上記の手順どおり独立したブラウザプロファイルを使います。
