@@ -1,0 +1,88 @@
+{
+  "context": {
+    "id": "sha256:4d44b5a590ff00f9a55823740bae003c1b580798dfa0b2f8785a9123335a525d",
+    "provider": "did:key:z6MktkVpPNAJ39w4D23Yvx3wdxXvTkS8bhNFXRa5ZsqTswfU",
+    "consumer": "did:key:z6MkvBq47ikUXcgT5sj5xx6N9HLufLBfXKZe7587PV6MM3VR"
+  },
+  "bundle": {
+    "type": "mistsign:agreement-bundle",
+    "v": 1,
+    "agreementId": "sha256:4d44b5a590ff00f9a55823740bae003c1b580798dfa0b2f8785a9123335a525d",
+    "proposal": {
+      "purpose": "com.tik-choco.tc-guild:rental-v1",
+      "proposer": "did:key:z6MkvBq47ikUXcgT5sj5xx6N9HLufLBfXKZe7587PV6MM3VR",
+      "createdAt": "2026-12-26T10:43:37.943Z",
+      "formation": {
+        "mode": "all"
+      },
+      "timePolicy": "self-declared-ok",
+      "parties": [
+        {
+          "role": "provider",
+          "did": "did:key:z6MktkVpPNAJ39w4D23Yvx3wdxXvTkS8bhNFXRa5ZsqTswfU"
+        },
+        {
+          "role": "consumer",
+          "did": "did:key:z6MkvBq47ikUXcgT5sj5xx6N9HLufLBfXKZe7587PV6MM3VR"
+        }
+      ],
+      "subjects": [
+        {
+          "id": "offer-snapshot",
+          "sha256": "81102a2394a2f7841a8fa23ef4fe426301d24029b92619c4654363deffa33ddc",
+          "size": 839,
+          "mediaType": "application/json",
+          "inlineBase64": "eyJib2R5Ijp7ImNyZWF0ZWRBdCI6MTc5ODI4MTgxNzkzNiwiZGVzY3JpcHRpb24iOiJkdW1teSBkZXNjcmlwdGlvbiIsImlkIjoiOGI2YjJkNGYtOGQ5MS00NmZjLWJmYWQtZTUxMzBjMTc4YzUxIiwibGFuZyI6ImphIiwibW9kZWxzIjpbeyJkZXNjcmlwdGlvbiI6ImR1bW15IiwibmFtZSI6ImR1bW15In1dLCJwcm92aWRlckRpZCI6ImRpZDprZXk6ejZNa3RrVnBQTkFKMzl3NEQyM1l2eDN3ZHhYdlRrUzhiaE5GWFJhNVpzcVRzd2ZVIiwicHJvdmlkZXJOYW1lIjoiZHVtbXkgcHJvdmlkZXIiLCJ0YWdzIjpbImR1bW15Il0sInRlcm1zIjp7ImRhaWx5TGltaXQiOjMwLCJkdXJhdGlvbkRheXMiOjcsIm5vdGVzIjoiZHVtbXkifSwidGl0bGUiOiJkdW1teSBvZmZlciJ9LCJjb2xsZWN0aW9uIjoidGMtZ3VpbGQ6b2ZmZXIiLCJmcm9tSWQiOiJkaWQ6a2V5Ono2TWt0a1ZwUE5BSjM5dzREMjNZdngzd2R4WHZUa1M4YmhORlhSYTVac3FUc3dmVSIsImtpbmQiOiJyZWNvcmQiLCJvcCI6InB1dCIsInBlcnNvbklkIjoiZGlkOmtleTp6Nk1rdGtWcFBOQUozOXc0RDIzWXZ4M3dkeFh2VGtTOGJoTkZYUmE1WnNxVHN3ZlUiLCJyZWNvcmRJZCI6ImRpZDprZXk6ejZNa3RrVnBQTkFKMzl3NEQyM1l2eDN3ZHhYdlRrUzhiaE5GWFJhNVpzcVRzd2ZVLzhiNmIyZDRmLThkOTEtNDZmYy1iZmFkLWU1MTMwYzE3OGM1MSIsInJldiI6MSwic2lnbmF0dXJlIjoiWk0zNllTODhrNWhxM3ROWG5UaHFQdkFhU3F2bG81bGcxMUlxVmN0ZzhKM0diUWlKVWVhNnlxY1lON3lfM0NIaG1hS0NoUTd4Sjg0c1VGME96VlJ5QmciLCJ0cyI6MTc5ODI4MTgxNzkzNiwidHlwZSI6InRjLWd1aWxkOm9mZmVyIiwidiI6Mn0="
+        }
+      ],
+      "terms": {
+        "mode": "inline",
+        "mediaType": "text/plain",
+        "text": "{\"dailyLimit\":30,\"durationDays\":7,\"notes\":\"dummy\",\"offerId\":\"8b6b2d4f-8d91-46fc-bfad-e5130c178c51\",\"offerSnapshotSha256\":\"81102a2394a2f7841a8fa23ef4fe426301d24029b92619c4654363deffa33ddc\",\"purpose\":\"tc-guild/rental-v1\"}"
+      },
+      "type": "mistsign:agreement",
+      "v": 1,
+      "nonce": "e3d37c808b558dcd1df179d48d7bb78f"
+    },
+    "decisions": [
+      {
+        "type": "mistsign:agreement-decision",
+        "v": 1,
+        "agreementId": "sha256:4d44b5a590ff00f9a55823740bae003c1b580798dfa0b2f8785a9123335a525d",
+        "decision": "accept",
+        "fromId": "did:key:z6MkvBq47ikUXcgT5sj5xx6N9HLufLBfXKZe7587PV6MM3VR",
+        "party": "did:key:z6MkvBq47ikUXcgT5sj5xx6N9HLufLBfXKZe7587PV6MM3VR",
+        "signedAt": "2026-12-26T10:43:37.956Z",
+        "signature": "gQjJkzHZEjH3A1CS2OD-vWF_Nlx5mvLHZIOgeRiyD8cK2zLncb4lQY78CS-F3CDwJyWsA8J5ReVxZ-8FlhDxDQ"
+      },
+      {
+        "type": "mistsign:agreement-decision",
+        "v": 1,
+        "agreementId": "sha256:4d44b5a590ff00f9a55823740bae003c1b580798dfa0b2f8785a9123335a525d",
+        "decision": "accept",
+        "fromId": "did:key:z6MktkVpPNAJ39w4D23Yvx3wdxXvTkS8bhNFXRa5ZsqTswfU",
+        "party": "did:key:z6MktkVpPNAJ39w4D23Yvx3wdxXvTkS8bhNFXRa5ZsqTswfU",
+        "signedAt": "2026-12-26T10:43:37.957Z",
+        "signature": "4slg6nKq2QFtktwOWpmly3SChZNTEJINHFEqjxMtPOK3oY01_vZecORf_5BzTCTiHN0peaOodjkKwx1qJJNTBQ"
+      }
+    ],
+    "contents": [],
+    "proofs": [],
+    "timestamps": [],
+    "revocations": []
+  },
+  "room": {
+    "v": 1,
+    "kind": "private",
+    "from": "did:key:z6MktkVpPNAJ39w4D23Yvx3wdxXvTkS8bhNFXRa5ZsqTswfU",
+    "payload": {
+      "to": "did:key:z6MkvBq47ikUXcgT5sj5xx6N9HLufLBfXKZe7587PV6MM3VR",
+      "message": {
+        "kind": "room",
+        "id": "sha256:4d44b5a590ff00f9a55823740bae003c1b580798dfa0b2f8785a9123335a525d",
+        "roomId": "dummy-room"
+      }
+    },
+    "signature": "hXmUHx_JwCBGKOnVNqTSvSykXw4Xzu6-7Mglhy9Y13QDH3PHWPA3XgrKAzyAg6ugYy43ZwrBWHR4C3ppIFu7Cg"
+  }
+}
