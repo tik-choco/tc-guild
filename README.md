@@ -5,6 +5,7 @@ TC Guild is a peer-to-peer marketplace for AI Networks. Phase 1 covers publishin
 ## Architecture
 
 - Preact, Vite, and TypeScript power the app. mistseed manages the shared Mist node, signaling, room subscriptions, and same-origin leaf DID. mistl pairing is optional for browsing and publishing, and required to request an agreement: the paired root DID is the consumer’s contracting party, and the leaf DID signs for it with a delegation. The leaf DID owns offers, signs the provider’s side and is the private-delivery address.
+- The shared DID record contains the private key, so it stays in mistlib’s key-value store on this device (`tc-shared-did-identity-v1`). A record in the earlier format is moved at startup, on the device only. If the record cannot be read, Guild uses its own copy; without one it stops instead of creating a new DID.
 - The same-origin `user-profile` topic shares the CID of the signed `tc:profile` record. The public Guild room synchronizes verified profiles and Signed Envelope v2 offers. The app retains deleted offer IDs as tombstones.
 - mistsign verifies both parties’ signatures and binds the terms to the signed offer snapshot. Guild authenticates peers with Peer Envelope v2 and sends signed, encrypted contract and Room ID messages directly to the intended peer.
 - `src/ui` contains the app shell, first-run sample and guide, marketplace views, and the General, AI connection, MCP, and Provider agent settings tabs. The theme and reduced-motion styles in `src/styles.css` also apply to mistai components.

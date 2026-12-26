@@ -1,8 +1,7 @@
 import { canonicalJson } from '@tik-choco/mistseed/envelope'
-import { createDidIdentity, didSignerFromIdentity, ensureSharedDidIdentity, nodeStorageBackend, saveDelegation, signDelegation } from '@tik-choco/mistseed/identity'
+import { createDidIdentity, didSignerFromIdentity, saveDelegation, signDelegation } from '@tik-choco/mistseed/identity'
 import { buildProfileEnvelope, publishSharedProfile, readSharedProfile } from '@tik-choco/mistseed/profile'
 import { afterEach, expect, it, vi } from 'vitest'
-import { loadIdentity } from '../crypto/identity'
 import { openProfiles } from './profiles'
 import { encoder } from './wire'
 
@@ -16,17 +15,6 @@ vi.mock('@tik-choco/mistlib-web', () => ({
   },
 }))
 vi.mock('@tik-choco/mistseed/node', () => ({ ensureNode: async () => {} }))
-vi.mock('@tik-choco/mistseed/identity', async importOriginal => ({
-  ...await importOriginal<typeof import('@tik-choco/mistseed/identity')>(),
-  nodeStorageBackend: async () => ({
-    store: async (bytes: Uint8Array) => {
-      const cid = 'identity-' + files.size
-      files.set(cid, bytes)
-      return cid
-    },
-    retrieve: async (cid: string) => files.get(cid),
-  }),
-}))
 
 afterEach(() => {
   files.clear()
@@ -42,15 +30,6 @@ function stubBrowserStorage() {
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('navigator', {})
 }
-
-it('uses the same leaf DID as another app on the origin', async () => {
-  stubBrowserStorage()
-  const backend = await nodeStorageBackend()
-  const otherApp = await ensureSharedDidIdentity({ app: 'tc-example', backend })
-  const guild = await loadIdentity()
-  expect(guild.did).toBe(otherApp.did)
-  expect(files.size).toBe(1)
-})
 
 it('loads and updates the shared profile for the verified root and ignores a foreign profile pointer', async () => {
   const [root, leaf, sibling, foreign] = await Promise.all(Array.from({ length: 4 }, () => createDidIdentity()))

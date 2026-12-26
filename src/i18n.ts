@@ -55,6 +55,7 @@ const ja = {
   aiConnection: 'AI 接続', aiHelp: '契約から試す場合は、契約の Room ID と選んだモデルを使います。',
   displayName: '表示名', identityHelp: 'この DID は同一オリジンの対応アプリと共有し、出品と契約の署名に使います。',
   profileImage: 'プロフィール画像', clearProfileImage: '画像を削除する', invalidProfile: '表示名は有効な文字で64文字以内にしてください。',
+  identityUnreadable: '共有 DID を読み込めませんでした。新しい DID は作成していません。ページを再読み込みしてください。',
   profileStorage: '共有プロフィールを保存できませんでした。',
   mistlPairing: 'mistl ペアリング', pairingHelp: 'mistl key pair で発行したコードを入力すると、root DID を確認済み本人として表示できます。',
   verifiedPerson: '確認済み本人', verified: '確認済み', pairingExpiry: '委譲の有効期限', unlinkPairing: 'ペアリングを解除',
@@ -163,6 +164,7 @@ const en: typeof ja = {
   aiConnection: 'AI connection', aiHelp: 'When you try a model from an agreement, the chat uses that agreement’s Room ID and the selected model.',
   displayName: 'Display name', identityHelp: 'Compatible apps on this origin share the DID you use to sign offers and agreements.',
   profileImage: 'Profile photo', clearProfileImage: 'Remove photo', invalidProfile: 'Enter a valid display name of up to 64 characters.',
+  identityUnreadable: 'The shared DID could not be read. No new DID was created. Reload the page.',
   profileStorage: 'The shared profile could not be saved.',
   mistlPairing: 'mistl pairing', pairingHelp: 'Enter the code from mistl key pair to show your root DID as a verified identity.',
   verifiedPerson: 'Verified identity', verified: 'Verified', pairingExpiry: 'Delegation expires', unlinkPairing: 'Unlink mistl',
@@ -222,7 +224,7 @@ export const messages: Record<Lang, Messages> = { ja, en }
 export function errorText(t: Messages, error: unknown) {
   const code = error instanceof Error ? error.message : ''
   const known = ['invalidOffer', 'notOwner', 'offerChanged', 'offerUnavailable', 'invalidRental', 'alreadyPending',
-    'missingRoom', 'invalidRoom', 'invalidProfile', 'profileStorage', 'pairingCodeInvalid', 'pairingTimeout', 'pairingFailed', 'pairingStorage',
+    'missingRoom', 'invalidRoom', 'invalidProfile', 'profileStorage', 'identityUnreadable', 'pairingCodeInvalid', 'pairingTimeout', 'pairingFailed', 'pairingStorage',
     'pairingRequired', 'invalidAgent', 'agentUnavailable']
   return known.includes(code) ? t[code as keyof Messages] : t.error
 }
