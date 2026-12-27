@@ -2,6 +2,7 @@ import { canonicalJson } from '@tik-choco/mistseed/envelope'
 import { PROFILE_TYPE } from '@tik-choco/mistseed/profile'
 import type { DidSigner } from '@tik-choco/mistsign/agreement'
 import { storagePrefix } from '../crypto/identity'
+import { openHybridPeers } from './hybridPeers'
 import { startNetwork } from './network'
 import type { NetworkStatus } from './network'
 import { AgentLinkError, createAgentLink, readAgentLinkConfig } from './agentLink'
@@ -219,6 +220,7 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
 
   const network = startNetwork({
     signer,
+    hybridPeers: openHybridPeers(storage, prefix + 'hybrid-peers'),
     *snapshot() {
       const profile = profiles?.currentRecord()
       if (profile) yield profile

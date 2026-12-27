@@ -50,7 +50,7 @@ Vite が表示する `http://localhost:5173` を開きます。同一オリジ�
 - プロフィールの mistl ペアリングは、出品や閲覧には任意で、契約の申込みには必須です。有効な委譲があれば root DID を確認済み本人として表示します。出品の作者と個別配送には共有 leaf DID を使います。契約では、利用者の当事者がペアリングした mistl の root DID で、leaf の鍵は委譲を添えてその代わりに署名します。提供者は leaf DID で直接署名します。
 - 公開出品は Signed Envelope v2 の `tc-guild:offer` レコードです。提供者 DID と出品 UUID の組で作者を確認し、署名済みの `op: "delete"` を記録します。削除後は新しい ID で出品できます。Envelope v2 の上限は record が 56 KiB、peer が 7,800 バイトで、Guild の出品は署名込みで 10,000 バイトまでです。
 - 申込み時点の署名済み出品の正規化 JSON 全体を `recordDigest` でハッシュし、mistsign の subject と条件に記録します。mistsign v1 の `purpose` は `com.tik-choco.tc-guild:rental-v1`、`terms` 内の用途は `tc-guild/rental-v1` です。利用者の委譲署名と提供者の直接署名で `formation: all` を満たし、期待する合意 ID・当事者・用途を束の検証時に指定します。
-- Peer Envelope v2 で、公開ルームのピア ID、宛先、接続時のチャレンジ、一時 ECDH 公開鍵を leaf DID に結び付けます。申込み、承認・拒否、証拠束、Room ID は、送信者と宛先 DID を署名で固定し、P-256 ECDH／HKDF で共有した鍵で AES-GCM 暗号化して `MistNode.sendMessage(peerId, …)` で個別送信します。証拠束を運ぶ暗号化フレームは既存の 48,000 バイト上限を使います。
+- Peer Envelope v2 で、公開ルームのピア ID、宛先、接続時のチャレンジ、一時公開鍵を leaf DID に結び付けます。申込み、承認・拒否、証拠束、Room ID は、送信者と宛先 DID を署名で固定し、P-256 ECDH と ML-KEM-768 を併用して共有した鍵で AES-GCM 暗号化して `MistNode.sendMessage(peerId, …)` で個別送信します。証拠束を運ぶ暗号化フレームは既存の 48,000 バイト上限を使います。併用方式に対応する前の Guild とは P-256 ECDH だけで接続します。方式、引き下げの防止、防げない範囲は [docs/private-channel.md](docs/private-channel.md) にあります。
 - 提供者が設定した Room ID は端末の localStorage に保存します。承認時点の Room ID が契約にひもづき、`formed` を検証した利用者だけが受け取れます。Room ID の配送と試用で公開レコード、共有バス、共有 LLM 設定への書き込みは発生しません。入力途中の出品（Room ID を含む）はタブのメモリーだけに保持します。
 - `src/ui` に共通ヘッダー、初回ガイドとサンプル、マーケット画面、一般・AI 接続・MCP・提供者の連携の設定を置きます。`src/styles.css` でテーマとモーションを揃えます。
 - AI 接続タブは mistai の `LlmSettings` で `tc-shared-llm-config-v1` を共有し、接続先・タスク・提供を設定します。契約の試用は専用のモデル選択と mistai `ConsumerClient` を使い、接続状態・モデル発見・会話履歴は試用セッション内に保持します。
