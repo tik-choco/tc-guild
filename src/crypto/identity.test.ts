@@ -159,6 +159,31 @@ it('finds the moved record without a pointer', async () => {
   expect(pointer()).toBe(sharedIdentityKvPointer)
 })
 
+it.each(['read back', 'pointed to', 'copied'])('keeps the only record, without a pointer or a copy, when it cannot be %s', async reason => {
+  const shared = await createDidIdentity()
+  const record = bytesOf(shared)
+  kv.set(sharedIdentityKvKey, record)
+  if (reason === 'read back') mist.storage_kv_get.mockResolvedValueOnce(record).mockRejectedValueOnce(new Error('busy'))
+  const setItem = vi.spyOn(localStorage, 'setItem')
+  const blocked = { 'pointed to': SHARED_IDENTITY_CID_KEY, copied: mirrorKey }[reason]
+  if (blocked) setItem.mockImplementation((key, value) => {
+    if (key === blocked) throw new DOMException('full', 'QuotaExceededError')
+    local.set(key, value)
+  })
+
+  expect(await loadDid()).toBe(shared.did)
+  expect(kv.get(sharedIdentityKvKey)).toBe(record)
+  expect(mist.storage_kv_set).not.toHaveBeenCalled()
+  expect(pointer()).toBe(reason === 'copied' ? sharedIdentityKvPointer : undefined)
+  expect(mirror()).toBe(reason === 'copied' ? undefined : shared.did)
+  // The next start repairs what is missing.
+  setItem.mockRestore()
+  expect(await loadDid()).toBe(shared.did)
+  expect(pointer()).toBe(sharedIdentityKvPointer)
+  expect(mirror()).toBe(shared.did)
+  expect(mist.storage_kv_set).not.toHaveBeenCalled()
+})
+
 it.each(['fails', 'returns a damaged record'])('changes nothing when reading the shared record %s', async reason => {
   const shared = await createDidIdentity()
   const known = await createDidIdentity()
