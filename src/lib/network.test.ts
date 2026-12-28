@@ -187,6 +187,36 @@ describe.each([['lower', low], ['greater', high]])('a node with the %s peer ID',
     await exchange(updated, restarted, 'updated')
   })
 
+  it('still refuses the oldest known peer after a restart when more than 4,096 others followed', async () => {
+    const [one, two] = await pair()
+    const a = await start(id, one)
+    const b = await start(other(id), two)
+    meet(a.id, b.id)
+    meet(b.id, a.id)
+    await vi.waitFor(() => expect(a.connected).toEqual([two.did]))
+    const record = JSON.parse(a.storage.getItem('pins') ?? '')
+    expect(record.peers).toEqual([two.did])
+    // The bulk is written directly to save time. The last ones go through the code that once removed the oldest.
+    const others = Array.from({ length: 4200 }, (_, index) => 'did:key:dummy-' + index)
+    a.storage.setItem('pins', JSON.stringify({ ...record, peers: [two.did, ...others.slice(0, 4090)] }))
+    for (const did of others.slice(4090)) a.hybridPeers.add(did)
+    a.network.dispose()
+    b.network.dispose()
+
+    const restarted = await start(id, one, { storage: a.storage })
+    const older = await start(other(id), two, { legacy: true })
+    meet(restarted.id, older.id)
+    meet(older.id, restarted.id)
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce())
+    retry()
+    await settle()
+    expect(restarted.connected).toEqual([])
+    expect(await restarted.network.sendPrivate(two.did, { kind: 'room' })).toBe(false)
+    await older.network.sendPrivate(one.did, { kind: 'room' })
+    await settle()
+    expect(restarted.received).toEqual([])
+  })
+
   it('stops using an open P-256 channel once its DID proves hybrid support elsewhere', async () => {
     const [one, two] = await pair()
     const current = await start(id, one)

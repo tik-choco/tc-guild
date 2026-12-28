@@ -4,7 +4,7 @@ import { canonicalJson, createNonceCache, PEER_ENVELOPE_MAX_BYTES, signEnvelope 
 import { expect, it, vi } from 'vitest'
 import { acceptHybrid, makeHybridOffer, newHybridKeys, readAccept, signAccept } from './hybridChannel'
 import { hybridSuite } from './hybridOffer'
-import { hybridPeerLimit, openHybridPeers } from './hybridPeers'
+import { openHybridPeers } from './hybridPeers'
 import { readProof as readLegacyProof } from './legacyChannel.fixture/privateChannel'
 import { makePacket, makeProof, newChannelKey, openPacket, readProof } from './privateChannel'
 import { makeSigner, pairedSigner } from './testkit'
@@ -81,7 +81,7 @@ it('keeps signed messages with a delegation in one frame, and older readers acce
   expect(encodeFrame(await signAccept(leaf, toOffering, next.agreement, delegation)).length).toBeLessThan(PEER_ENVELOPE_MAX_BYTES)
 })
 
-it('remembers hybrid peers without exceeding the limit or replacing a record it cannot read', async () => {
+it('remembers every hybrid peer without replacing a record it cannot read', async () => {
   const dids = await Promise.all([1, 2, 3].map(async () => (await makeSigner()).did))
   const values = new Map<string, string>()
   const setItem = vi.fn((key: string, value: string) => { values.set(key, value) })
@@ -94,11 +94,25 @@ it('remembers hybrid peers without exceeding the limit or replacing a record it 
   expect(setItem).toHaveBeenCalledOnce()
   expect(openHybridPeers(storage, 'pins').has(dids[0])).toBe(true)
 
-  values.set('pins', JSON.stringify({ version: 1, suite: hybridSuite, peers: [dids[0], ...Array(hybridPeerLimit - 1).fill(dids[1])] }))
-  openHybridPeers(storage, 'pins').add(dids[0]) // Confirmed again, so it is no longer the oldest.
-  openHybridPeers(storage, 'pins').add(dids[2])
-  expect(stored()).toHaveLength(hybridPeerLimit)
-  expect(stored().slice(-2)).toEqual([dids[0], dids[2]])
+  // Two tabs add to the same record, past the 4,096 entries that an earlier version kept.
+  const many = Array.from({ length: 5000 }, (_, index) => 'did:key:dummy-' + index)
+  values.set('pins', JSON.stringify({ version: 1, suite: hybridSuite, peers: [dids[0], ...many.slice(0, 4090)] }))
+  const tabs = [peers, openHybridPeers(storage, 'pins')]
+  many.slice(4090).forEach((did, index) => tabs[index % 2].add(did))
+  expect(stored()).toEqual([dids[0], ...many])
+
+  // A full storage keeps every earlier entry. The new one holds for this page and is stored once there is room.
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  setItem.mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError') })
+  peers.add(dids[2])
+  expect(warn).toHaveBeenCalledOnce()
+  warn.mockRestore()
+  expect(peers.has(dids[2])).toBe(true)
+  expect(stored()).toEqual([dids[0], ...many])
+  peers.add(dids[2])
+  const reopened = openHybridPeers(storage, 'pins')
+  expect([dids[0], ...many, dids[2]].every(did => reopened.has(did))).toBe(true)
+  expect(reopened.has(dids[1])).toBe(false)
 
   const newer = JSON.stringify({ version: 2, future: true })
   values.set('pins', newer)
