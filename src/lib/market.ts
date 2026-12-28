@@ -220,7 +220,7 @@ export async function openMarket(signer: DidSigner, changed: (view: View) => voi
 
   const network = startNetwork({
     signer,
-    hybridPeers: openHybridPeers(storage, prefix + 'hybrid-peers'),
+    hybridPeers: openHybridPeers(storage, prefix),
     *snapshot() {
       const profile = profiles?.currentRecord()
       if (profile) yield profile

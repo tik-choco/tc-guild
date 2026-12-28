@@ -72,7 +72,7 @@ async function start(id: string, signer: DidSigner, { legacy = false, storage = 
     connected: (did: string) => { connected.push(did) },
     changed: (status: { state: string }) => { state = status.state },
   }
-  const hybridPeers = openHybridPeers(storage, 'pins')
+  const hybridPeers = openHybridPeers(storage, 'pins:')
   const network = legacy ? startLegacyNetwork(options) : startNetwork({ ...options, hybridPeers })
   running.add(network)
   await vi.waitFor(() => expect(state).toBe('joined'))
@@ -187,34 +187,50 @@ describe.each([['lower', low], ['greater', high]])('a node with the %s peer ID',
     await exchange(updated, restarted, 'updated')
   })
 
-  it('still refuses the oldest known peer after a restart when more than 4,096 others followed', async () => {
-    const [one, two] = await pair()
-    const a = await start(id, one)
-    const b = await start(other(id), two)
-    meet(a.id, b.id)
-    meet(b.id, a.id)
-    await vi.waitFor(() => expect(a.connected).toEqual([two.did]))
-    const record = JSON.parse(a.storage.getItem('pins') ?? '')
-    expect(record.peers).toEqual([two.did])
-    // The bulk is written directly to save time. The last ones go through the code that once removed the oldest.
-    const others = Array.from({ length: 4200 }, (_, index) => 'did:key:dummy-' + index)
-    a.storage.setItem('pins', JSON.stringify({ ...record, peers: [two.did, ...others.slice(0, 4090)] }))
-    for (const did of others.slice(4090)) a.hybridPeers.add(did)
-    a.network.dispose()
-    b.network.dispose()
-
-    const restarted = await start(id, one, { storage: a.storage })
-    const older = await start(other(id), two, { legacy: true })
+  /** Restarts the node with this storage and expects it to refuse an older version of `peer`. */
+  async function expectRefusal(own: DidSigner, peer: DidSigner, storage: MemoryStorage) {
+    const restarted = await start(id, own, { storage })
+    const older = await start(other(id), peer, { legacy: true })
     meet(restarted.id, older.id)
     meet(older.id, restarted.id)
     await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce())
     retry()
     await settle()
     expect(restarted.connected).toEqual([])
-    expect(await restarted.network.sendPrivate(two.did, { kind: 'room' })).toBe(false)
-    await older.network.sendPrivate(one.did, { kind: 'room' })
+    expect(await restarted.network.sendPrivate(peer.did, { kind: 'room' })).toBe(false)
+    await older.network.sendPrivate(own.did, { kind: 'room' })
     await settle()
     expect(restarted.received).toEqual([])
+  }
+
+  it('refuses a peer after a restart when another tab stored its own peer at the same time', async () => {
+    const [one, two] = await pair()
+    const storage = new MemoryStorage()
+    // The other tab read the storage before this one wrote to it, and writes afterwards.
+    const before = new Map(storage.values)
+    const tab = openHybridPeers({
+      getItem: key => before.get(key) ?? null, setItem: (key, value) => { storage.setItem(key, value) },
+    }, 'pins:')
+    const a = await start(id, one, { storage })
+    const b = await start(other(id), two)
+    meet(a.id, b.id)
+    meet(b.id, a.id)
+    await vi.waitFor(() => expect(a.connected).toEqual([two.did]))
+    tab.add('did:key:dummy')
+    expect(openHybridPeers(storage, 'pins:').has('did:key:dummy')).toBe(true)
+    a.network.dispose()
+    b.network.dispose()
+    await expectRefusal(one, two, storage)
+  })
+
+  it('refuses the oldest peer of an earlier list after a restart, with more than 4,096 others', async () => {
+    const [one, two] = await pair()
+    const storage = new MemoryStorage()
+    const others = Array.from({ length: 4200 }, (_, index) => 'did:key:dummy-' + index)
+    storage.setItem('pins:hybrid-peers', JSON.stringify({ version: 1, suite: hybridSuite, peers: [two.did, ...others.slice(0, 4090)] }))
+    const peers = openHybridPeers(storage, 'pins:')
+    for (const did of others.slice(4090)) peers.add(did)
+    await expectRefusal(one, two, storage)
   })
 
   it('stops using an open P-256 channel once its DID proves hybrid support elsewhere', async () => {
@@ -224,7 +240,7 @@ describe.each([['lower', low], ['greater', high]])('a node with the %s peer ID',
     meet(current.id, older.id)
     meet(older.id, current.id)
     await vi.waitFor(() => expect([current.connected.length, older.connected.length]).toEqual([1, 1]))
-    openHybridPeers(current.storage, 'pins').add(two.did) // As another tab would.
+    openHybridPeers(current.storage, 'pins:').add(two.did) // As another tab would.
     expect(await current.network.sendPrivate(two.did, { kind: 'room' })).toBe(false)
     await older.network.sendPrivate(one.did, { kind: 'room' })
     await settle()

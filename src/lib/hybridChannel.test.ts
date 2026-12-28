@@ -81,43 +81,52 @@ it('keeps signed messages with a delegation in one frame, and older readers acce
   expect(encodeFrame(await signAccept(leaf, toOffering, next.agreement, delegation)).length).toBeLessThan(PEER_ENVELOPE_MAX_BYTES)
 })
 
-it('remembers every hybrid peer without replacing a record it cannot read', async () => {
-  const dids = await Promise.all([1, 2, 3].map(async () => (await makeSigner()).did))
+it('keeps every hybrid peer when tabs that do not see each other\'s writes add at the same time', () => {
   const values = new Map<string, string>()
+  // Browsers may show another tab's write late. Here a tab sees only its own writes until it is reopened.
+  const openTab = () => {
+    const view = new Map(values)
+    return openHybridPeers({
+      getItem: key => view.get(key) ?? null,
+      setItem(key, value) { view.set(key, value); values.set(key, value) },
+    }, 'pins:')
+  }
+  const dids = Array.from({ length: 300 }, (_, index) => 'did:key:dummy-' + index)
+  const tabs = [openTab(), openTab(), openTab()]
+  dids.forEach((did, index) => tabs[index % 3].add(did))
+  const reopened = openTab()
+  expect(dids.filter(did => !reopened.has(did))).toEqual([])
+  expect(reopened.has('did:key:dummy-unknown')).toBe(false)
+})
+
+it('reads the earlier list without changing it, and retries a failed write', () => {
+  const many = Array.from({ length: 5000 }, (_, index) => 'did:key:dummy-' + index)
+  const list = JSON.stringify({ version: 1, suite: hybridSuite, peers: many })
+  const values = new Map([['pins:hybrid-peers', list]])
   const setItem = vi.fn((key: string, value: string) => { values.set(key, value) })
   const storage = { getItem: (key: string) => values.get(key) ?? null, setItem }
-  const stored = () => JSON.parse(values.get('pins') ?? '{}').peers as string[]
-  const peers = openHybridPeers(storage, 'pins')
-  expect(peers.has(dids[0])).toBe(false)
-  peers.add(dids[0])
-  peers.add(dids[0])
-  expect(setItem).toHaveBeenCalledOnce()
-  expect(openHybridPeers(storage, 'pins').has(dids[0])).toBe(true)
+  const peers = openHybridPeers(storage, 'pins:')
+  expect(many.every(did => peers.has(did))).toBe(true)
+  peers.add(many[0])
+  expect(setItem).not.toHaveBeenCalled()
 
-  // Two tabs add to the same record, past the 4,096 entries that an earlier version kept.
-  const many = Array.from({ length: 5000 }, (_, index) => 'did:key:dummy-' + index)
-  values.set('pins', JSON.stringify({ version: 1, suite: hybridSuite, peers: [dids[0], ...many.slice(0, 4090)] }))
-  const tabs = [peers, openHybridPeers(storage, 'pins')]
-  many.slice(4090).forEach((did, index) => tabs[index % 2].add(did))
-  expect(stored()).toEqual([dids[0], ...many])
-
-  // A full storage keeps every earlier entry. The new one holds for this page and is stored once there is room.
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   setItem.mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError') })
-  peers.add(dids[2])
+  peers.add('did:key:dummy-new')
   expect(warn).toHaveBeenCalledOnce()
   warn.mockRestore()
-  expect(peers.has(dids[2])).toBe(true)
-  expect(stored()).toEqual([dids[0], ...many])
-  peers.add(dids[2])
-  const reopened = openHybridPeers(storage, 'pins')
-  expect([dids[0], ...many, dids[2]].every(did => reopened.has(did))).toBe(true)
-  expect(reopened.has(dids[1])).toBe(false)
+  expect(peers.has('did:key:dummy-new')).toBe(true)
+  expect(openHybridPeers(storage, 'pins:').has('did:key:dummy-new')).toBe(false)
+  peers.add('did:key:dummy-new')
+  peers.add('did:key:dummy-new')
+  expect(setItem).toHaveBeenCalledTimes(2)
+  expect(openHybridPeers(storage, 'pins:').has('did:key:dummy-new')).toBe(true)
+  expect(values.get('pins:hybrid-peers')).toBe(list)
 
+  // A list from a version that this one does not know is ignored, and new entries still work.
   const newer = JSON.stringify({ version: 2, future: true })
-  values.set('pins', newer)
-  const session = openHybridPeers(storage, 'pins')
-  session.add(dids[0])
-  expect(session.has(dids[0])).toBe(true)
-  expect(values.get('pins')).toBe(newer)
+  values.set('pins:hybrid-peers', newer)
+  const other = openHybridPeers(storage, 'pins:')
+  expect([other.has(many[0]), other.has('did:key:dummy-new')]).toEqual([false, true])
+  expect(values.get('pins:hybrid-peers')).toBe(newer)
 })
