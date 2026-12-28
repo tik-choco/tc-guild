@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { ArrowLeft, ArrowRight, BookOpen, Box, Plus, Radio, Search, Store, WifiOff } from 'lucide-preact'
+import { ArrowLeft, ArrowRight, BookOpen, Box, Plus, Radio, RefreshCw, Search, Store, WifiOff } from 'lucide-preact'
 import type { Messages } from '../i18n'
 import type { NetworkStatus } from '../lib/network'
 import type { ListedOffer, Offer } from '../lib/offers'
@@ -25,8 +25,6 @@ export function Catalog({ offers, own, network, profiles, t }: {
   const visibleTag = tags.includes(tag) ? tag : ''
   const query = search.trim().toLowerCase()
   const filtered = offers.filter(({ body }) => matchesOffer(body, query, visibleTag, providerName(body, profiles, t)))
-  const waiting = !own && !offers.length && network.state === 'joining'
-  const offline = !own && !offers.length && network.state === 'offline'
   return <>
     <Heading title={own ? t.mine : t.homeTitle}>
       {!own && <p>{t.homeIntro}</p>}
@@ -52,12 +50,26 @@ export function Catalog({ offers, own, network, profiles, t }: {
           <span class="row-arrow"><ArrowRight size={18} aria-hidden="true" /></span>
         </a>
       </li>)}
-    </ul> : waiting || offline ? <div role="status">
-      <EmptyState icon={waiting ? Radio : WifiOff} title={waiting ? t.connectingCatalog : t.offlineCatalog} />
-    </div> : <EmptyState icon={offers.length ? Search : own ? Store : Box} title={offers.length ? t.noResults : own ? t.noMine : t.noOffers}>
-      {!offers.length && !own && <a class="button" href="#/sample"><BookOpen size={16} aria-hidden="true" />{t.sample}</a>}
-    </EmptyState>}
+    </ul> : offers.length || own ? <EmptyState icon={offers.length ? Search : Store} title={offers.length ? t.noResults : t.noMine} />
+      : <NoOffersReceived network={network} t={t} />}
   </>
+}
+
+/** Offers only arrive from connected peers, so an empty list never proves that nobody has published one. */
+function NoOffersReceived({ network, t }: { network: NetworkStatus; t: Messages }) {
+  const joined = network.state === 'joined'
+  const [icon, title, body] = network.state === 'joining' ? [Radio, t.connectingCatalog]
+    : !joined ? [WifiOff, t.offlineCatalog]
+    : network.peers ? [Box, t.noOffersTitle, t.noOffersBody] : [Radio, t.noPeersTitle, t.noPeersBody]
+  return <div role="status">
+    <EmptyState icon={icon} title={title}>
+      {body && <p>{body}</p>}
+      <div class="actions">
+        {joined && <button type="button" onClick={() => location.reload()}><RefreshCw size={16} aria-hidden="true" />{t.recheckOffers}</button>}
+        <a class="button" href="#/sample"><BookOpen size={16} aria-hidden="true" />{t.sample}</a>
+      </div>
+    </EmptyState>
+  </div>
 }
 
 export function SampleOffer({ t }: { t: Messages }) {
